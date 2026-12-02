@@ -1,4 +1,4 @@
-# LLM Output Schema (v1.0)
+#LLM Output Schema (v1.0)
 
 Contract between the analysis LLM and the normalizer. The output is stored verbatim in
 `llm_analysis_run.output` and must validate against this schema before status `SUCCEEDED`.

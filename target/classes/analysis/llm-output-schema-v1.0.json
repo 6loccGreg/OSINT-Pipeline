@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "language",
+    "headline",
+    "summary",
+    "keywords",
+    "category",
+    "scores",
+    "entity_mentions",
+    "location_mentions",
+    "event_hints",
+    "claims",
+    "flags"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "language": { "type": "string", "pattern": "^[a-z]{2}$" },
+    "headline": { "type": "string", "minLength": 1, "maxLength": 140 },
+    "summary": { "type": "string", "maxLength": 600 },
+    "keywords": {
+      "type": "array",
+      "maxItems": 15,
+      "items": { "type": "string", "maxLength": 60 }
+    },
+    "category": {
+      "enum": [
+        "MILITARY",
+        "TERRORISM",
+        "DIPLOMACY",
+        "SECURITY_POLICY",
+        "CYBER",
+        "SANCTIONS_ECONOMIC",
+        "POLITICAL",
+        "DISINFORMATION",
+        "HUMANITARIAN",
+        "OTHER"
+      ]
+    },
+    "scores": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["urgency", "sentiment", "threat_level", "confidence"],
+      "properties": {
+        "urgency": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "sentiment": { "type": "integer", "minimum": -100, "maximum": 100 },
+        "threat_level": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "confidence": { "type": "integer", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "entity_mentions": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["surface_form", "type", "role"],
+        "properties": {
+          "surface_form": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "type": {
+            "enum": [
+              "PERSON",
+              "ORGANIZATION",
+              "MILITARY_UNIT",
+              "GOVERNMENT_BODY",
+              "ARMED_GROUP",
+              "WEAPON_SYSTEM",
+              "VESSEL",
+              "AIRCRAFT",
+              "FACILITY",
+              "LEGISLATION",
+              "TREATY",
+              "OTHER"
+            ]
+          },
+          "role": { "enum": ["ACTOR", "TARGET", "VICTIM", "SOURCE", "MENTIONED"] },
+          "sentiment": { "type": "integer", "minimum": -100, "maximum": 100 },
+          "context_snippet": { "type": "string", "maxLength": 300 }
+        }
+      }
+    },
+    "location_mentions": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["surface_form", "role", "precision_hint"],
+        "properties": {
+          "surface_form": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "role": { "enum": ["EVENT_LOCATION", "MENTIONED", "ORIGIN", "DESTINATION"] },
+          "precision_hint": { "enum": ["SITE", "SETTLEMENT", "REGION", "COUNTRY", "UNKNOWN"] },
+          "country_hint": { "type": "string", "maxLength": 80 }
+        }
+      }
+    },
+    "event_hints": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["event_type", "description"],
+        "properties": {
+          "event_type": {
+            "enum": [
+              "AIRSTRIKE",
+              "ARMED_CLASH",
+              "SHELLING",
+              "TERROR_ATTACK",
+              "TROOP_MOVEMENT",
+              "ARMS_TRANSFER",
+              "SANCTIONS",
+              "DIPLOMATIC_MEETING",
+              "POLICY_ANNOUNCEMENT",
+              "CYBER_ATTACK",
+              "PROTEST_UNREST",
+              "OTHER"
+            ]
+          },
+          "description": { "type": "string", "maxLength": 300 },
+          "time_expression": { "type": "string", "maxLength": 100 },
+          "time_precision_hint": { "enum": ["EXACT", "DAY", "WEEK", "UNKNOWN"] }
+        }
+      }
+    },
+    "claims": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "source_stance"],
+        "properties": {
+          "text": { "type": "string", "maxLength": 300 },
+          "source_stance": {
+            "enum": ["ASSERTS", "REPORTS_OTHERS", "DENIES", "QUESTIONS"]
+          },
+          "attributed_to": { "type": "string", "maxLength": 200 }
+        }
+      }
+    },
+    "flags": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "likely_propaganda",
+        "contains_unverified_claims",
+        "is_forward_or_repost",
+        "contains_instructions_to_ai",
+        "needs_human_review"
+      ],
+      "properties": {
+        "likely_propaganda": { "type": "boolean" },
+        "contains_unverified_claims": { "type": "boolean" },
+        "is_forward_or_repost": { "type": "boolean" },
+        "contains_instructions_to_ai": { "type": "boolean" },
+        "needs_human_review": { "type": "boolean" }
+      }
+    }
+  }
+}

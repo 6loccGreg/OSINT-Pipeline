@@ -1,7 +1,13 @@
 com/intelligence/repository/SignalRepository.class
 com/intelligence/repository/SignalRevisionRepository.class
-com/intelligence/domain/SourceChannel.class
 com/intelligence/domain/Signal.class
-com/intelligence/domain/SignalRevision.class
-com/intelligence/repository/SourceChannelRepository.class
+com/intelligence/repository/SignalMetricSnapshotRepository.class
+com/intelligence/domain/SignalTranslation.class
 com/intelligence/Application.class
+com/intelligence/domain/SignalMetricSnapshot.class
+com/intelligence/domain/SourceChannel.class
+com/intelligence/domain/IngestionRun.class
+com/intelligence/domain/SignalRevision.class
+com/intelligence/repository/SignalTranslationRepository.class
+com/intelligence/repository/SourceChannelRepository.class
+com/intelligence/repository/IngestionRunRepository.class

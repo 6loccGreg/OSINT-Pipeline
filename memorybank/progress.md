@@ -3,24 +3,24 @@
 Status key: [ ] todo, [~] in progress, [x] done. Each slice is done only when its acceptance
 criteria have passing tests and the definition of done in `03-stack-conventions.md` is met.
 
-## Slice 1: Foundation and ingestion [~]
+## Slice 1: Foundation and ingestion [x]
 
 Contract: `02-schema-contract.md` > Slice 1
 
-- [ ] Spring Boot project skeleton, Flyway, Testcontainers (PostGIS + pgvector) wired
-- [ ] V1 migration: extensions, `source_channel`, `signal` (+ guard trigger), `signal_revision`,
+- [x] Spring Boot project skeleton, Flyway, Testcontainers (PostGIS + pgvector) wired
+- [x] V1 migration: extensions, `source_channel`, `signal` (+ guard trigger), `signal_revision`,
       `signal_translation`, `signal_metric_snapshot`, `ingestion_run`
-- [ ] JPA entities + repositories for the above; Hibernate `validate` passes
+- [x] JPA entities + repositories for the above; Hibernate `validate` passes
 
 Acceptance criteria
 
-1. Migrations apply on an empty DB.
-2. Inserting the same `(source_channel_id, telegram_message_id)` twice yields one row (insert-or-ignore, no exception).
-3. `UPDATE signal SET raw_text = ...` fails; `UPDATE signal SET status = ...` succeeds; `DELETE` fails.
-4. With `app.allow_erasure = 'on'` in the transaction, `DELETE` succeeds.
-5. Saving a `Signal` populates `createdAt`.
-6. Editing a post path: new text stored as `signal_revision` #1, `edited_at` set, `raw_text` unchanged.
-7. A signal with `reliability_grade = 'Z'` or an invalid `status` is rejected by the DB.
+1. Migrations apply on an empty DB. [x]
+2. Inserting the same `(source_channel_id, telegram_message_id)` twice yields one row (insert-or-ignore, no exception). [x]
+3. `UPDATE signal SET raw_text = ...` fails; `UPDATE signal SET status = ...` succeeds; `DELETE` fails. [x]
+4. With `app.allow_erasure = 'on'` in the transaction, `DELETE` succeeds. [x]
+5. Saving a `Signal` populates `createdAt`. [x]
+6. Editing a post path: new text stored as `signal_revision` #1, `edited_at` set, `raw_text` unchanged. [x]
+7. A signal with `reliability_grade = 'Z'` or an invalid `status` is rejected by the DB. [x]
 
 ## Slice 2: LLM provenance and analysis pipeline [ ]
 

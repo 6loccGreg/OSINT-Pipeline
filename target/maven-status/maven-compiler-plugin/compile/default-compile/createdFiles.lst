@@ -1,10 +1,13 @@
 com/intelligence/repository/SignalRepository.class
 com/intelligence/repository/SignalRevisionRepository.class
 com/intelligence/domain/Signal.class
+com/intelligence/ingestion/SignalFixtureImporter$ImportResult.class
 com/intelligence/repository/SignalMetricSnapshotRepository.class
 com/intelligence/domain/SignalTranslation.class
 com/intelligence/Application.class
+com/intelligence/ingestion/SignalFixtureImporter.class
 com/intelligence/domain/SignalMetricSnapshot.class
+com/intelligence/ingestion/DevFixtureImportRunner.class
 com/intelligence/domain/SourceChannel.class
 com/intelligence/domain/IngestionRun.class
 com/intelligence/domain/SignalRevision.class

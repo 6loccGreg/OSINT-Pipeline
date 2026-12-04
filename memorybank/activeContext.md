@@ -2,13 +2,13 @@
 
 Short, rewritten every session. Delete anything that is no longer true.
 
-**Last updated:** 2026-12-01
-**Current slice:** Slice 1 (Foundation and ingestion). See `progress.md` for acceptance criteria.
+**Last updated:** 2026-12-03
+**Current slice:** Slice 1b (Fixture importer) complete; Slice 2 is next.
 
 ## Next step
 
-Create the Spring Boot skeleton, then the V1 migration from `02-schema-contract.md` (Slice 1),
-with a Testcontainers test proving it applies to an empty PostGIS + pgvector database.
+Implement Slice 2 (LLM provenance and analysis pipeline) from `02-schema-contract.md` and
+`04-llm-output-schema.md`.
 
 ## Decisions already made (do not reopen without reason)
 

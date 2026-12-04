@@ -22,8 +22,33 @@ Acceptance criteria
 6. Editing a post path: new text stored as `signal_revision` #1, `edited_at` set, `raw_text` unchanged. [x]
 7. A signal with `reliability_grade = 'Z'` or an invalid `status` is rejected by the DB. [x]
 
-## Slice 2: LLM provenance and analysis pipeline [ ]
+## Slice 1b: Fixture importer [x]
 
+Contract: Slice 1 schema in `02-schema-contract.md`; no migrations or schema changes.
+
+- [x] Fixture importer creates missing channels and inserts signals idempotently using
+      `(source_channel_id, telegram_message_id)`.
+- [x] Deterministic SHA-256 `content_hash`, `language`, and `raw_payload` are persisted; edited
+      messages receive a `signal_revision`.
+- [x] `src/test/resources/fixtures/signals.json` covers Russian, Ukrainian, Arabic, and English,
+      forwarding, replies, edits, deletions, media-only content, duplicate content, and
+      prompt-injection text.
+- [x] Opt-in dev runner loads the fixture with
+      `mvn spring-boot:run -Dspring-boot.run.profiles=dev`.
+
+Acceptance criteria
+
+1. Importing the fixture creates four channels and nine signals. [x]
+2. Re-importing creates zero new channels or signals. [x]
+3. Duplicate-content posts share a normalized content hash distinct from all other fixture posts. [x]
+4. The edited post has one revision and `edited_at`; the deleted post has `deleted_at`. [x]
+5. The media-only post has empty `raw_text` and `has_media = true`. [x]
+
+Verification: `FoundationAndIngestionTest` 7/7 and
+`SignalFixtureImporterIntegrationTest` 1/1 pass; `mvn verify` succeeds with
+`ddl-auto=validate` and the existing Testcontainers Docker API 1.44 setting.
+
+## Slice 2: LLM provenance and analysis pipeline [ ]
 Contract: `02-schema-contract.md` > Slice 2, `04-llm-output-schema.md`
 
 - [ ] V2 migration: `prompt_template`, `llm_analysis_run`, `signal.current_run_id`, `signal_current_analysis` view
@@ -78,3 +103,4 @@ alerts/watchlists, analyst annotations (feedback for prompt eval), external refe
 ## Done log
 
 (append one line per completed slice or notable decision)
+- Slice 1b: Added deterministic, idempotent fixture import and dev-profile runner; 8 tests pass.

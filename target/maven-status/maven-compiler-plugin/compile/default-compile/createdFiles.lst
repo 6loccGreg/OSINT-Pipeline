@@ -1,6 +1,11 @@
 com/intelligence/repository/SignalRevisionRepository.class
 com/intelligence/domain/Signal.class
+<<<<<<< HEAD
+com/intelligence/ingestion/SignalFixtureImporter$ImportResult.class
+com/intelligence/repository/SignalMetricSnapshotRepository.class
+=======
 com/intelligence/domain/PromptTemplate.class
+>>>>>>> 4a466db02841bd7b6851afe4b6f9a39b44c42d4f
 com/intelligence/domain/SignalTranslation.class
 com/intelligence/repository/PromptTemplateRepository.class
 com/intelligence/domain/LlmAnalysisRun.class
@@ -17,7 +22,9 @@ com/intelligence/repository/SignalMetricSnapshotRepository.class
 com/intelligence/analysis/LlmClient.class
 com/intelligence/analysis/DefaultLlmClient.class
 com/intelligence/Application.class
+com/intelligence/ingestion/SignalFixtureImporter.class
 com/intelligence/domain/SignalMetricSnapshot.class
+com/intelligence/ingestion/DevFixtureImportRunner.class
 com/intelligence/domain/SourceChannel.class
 com/intelligence/domain/IngestionRun.class
 com/intelligence/analysis/FakeLlmClient.class

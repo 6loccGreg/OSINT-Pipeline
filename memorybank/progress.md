@@ -25,10 +25,41 @@ Acceptance criteria (all passing)
 6. Editing a post path: new text stored as `signal_revision` #1, `edited_at` set, `raw_text` unchanged. [x]
 7. A signal with `reliability_grade = 'Z'` or an invalid `status` is rejected by the DB. [x]
 
+<<<<<<< HEAD
+## Slice 1b: Fixture importer [x]
+
+Contract: Slice 1 schema in `02-schema-contract.md`; no migrations or schema changes.
+
+- [x] Fixture importer creates missing channels and inserts signals idempotently using
+      `(source_channel_id, telegram_message_id)`.
+- [x] Deterministic SHA-256 `content_hash`, `language`, and `raw_payload` are persisted; edited
+      messages receive a `signal_revision`.
+- [x] `src/test/resources/fixtures/signals.json` covers Russian, Ukrainian, Arabic, and English,
+      forwarding, replies, edits, deletions, media-only content, duplicate content, and
+      prompt-injection text.
+- [x] Opt-in dev runner loads the fixture with
+      `mvn spring-boot:run -Dspring-boot.run.profiles=dev`.
+
+Acceptance criteria
+
+1. Importing the fixture creates four channels and nine signals. [x]
+2. Re-importing creates zero new channels or signals. [x]
+3. Duplicate-content posts share a normalized content hash distinct from all other fixture posts. [x]
+4. The edited post has one revision and `edited_at`; the deleted post has `deleted_at`. [x]
+5. The media-only post has empty `raw_text` and `has_media = true`. [x]
+
+Verification: `FoundationAndIngestionTest` 7/7 and
+`SignalFixtureImporterIntegrationTest` 1/1 pass; `mvn verify` succeeds with
+`ddl-auto=validate` and the existing Testcontainers Docker API 1.44 setting.
+
+## Slice 2: LLM provenance and analysis pipeline [ ]
+Contract: `02-schema-contract.md` > Slice 2, `04-llm-output-schema.md`
+=======
 ## Slice 1b: Fixture importer [ ]
 
 Purpose: realistic data for Slices 2 and 3 without a Telegram connection.
 Contract: no new tables. Uses Slice 1 tables only.
+>>>>>>> 4a466db02841bd7b6851afe4b6f9a39b44c42d4f
 
 - [ ] Fixture file `src/test/resources/fixtures/signals.json` (also loadable via a `dev` profile command)
 - [ ] Importer service: creates missing `source_channel`s, inserts signals via insert-or-ignore,
@@ -143,6 +174,9 @@ alerts/watchlists, analyst annotations (feedback for prompt eval), external refe
 ## Done log
 
 (append one line per completed slice or notable decision)
+<<<<<<< HEAD
+- Slice 1b: Added deterministic, idempotent fixture import and dev-profile runner; 8 tests pass.
+=======
 
 - 2026-12-02: Slice 1 complete, all 7 acceptance criteria passing. Deviations from contract: none recorded
   (if any exist, list them here and update `02-schema-contract.md`).
@@ -150,3 +184,4 @@ alerts/watchlists, analyst annotations (feedback for prompt eval), external refe
   added concurrency, retry, atomic-promotion and deleted-post criteria, tightened Slice 3.
 - 2026-12-02: Slice 2a complete; all 10 acceptance criteria pass. V1 already contains all Slice 2 schema
   objects, so no migration was added or required.
+>>>>>>> 4a466db02841bd7b6851afe4b6f9a39b44c42d4f

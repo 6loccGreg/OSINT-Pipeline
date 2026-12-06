@@ -17,6 +17,11 @@
 /home/greg/projects/test/src/main/java/com/intelligence/domain/SourceChannel.java
 /home/greg/projects/test/src/main/java/com/intelligence/Application.java
 /home/greg/projects/test/src/main/java/com/intelligence/domain/Signal.java
+<<<<<<< HEAD
+/home/greg/projects/test/src/main/java/com/intelligence/ingestion/DevFixtureImportRunner.java
+/home/greg/projects/test/src/main/java/com/intelligence/ingestion/SignalFixtureImporter.java
+=======
 /home/greg/projects/test/src/main/java/com/intelligence/analysis/AnalysisService.java
 /home/greg/projects/test/src/main/java/com/intelligence/domain/LlmAnalysisRun.java
 /home/greg/projects/test/src/main/java/com/intelligence/analysis/LlmClient.java
+>>>>>>> 4a466db02841bd7b6851afe4b6f9a39b44c42d4f

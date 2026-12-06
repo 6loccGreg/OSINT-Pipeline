@@ -1,3 +1,4 @@
 com/intelligence/AnalysisPipelineTest.class
 com/intelligence/AnalysisPipelineTest$TestConfig.class
 com/intelligence/FoundationAndIngestionTest.class
+com/intelligence/SignalFixtureImporterIntegrationTest.class

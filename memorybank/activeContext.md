@@ -2,6 +2,15 @@
 
 Short, rewritten every session. Delete anything that is no longer true.
 
+<<<<<<< HEAD
+**Last updated:** 2026-12-03
+**Current slice:** Slice 1b (Fixture importer) complete; Slice 2 is next.
+
+## Next step
+
+Implement Slice 2 (LLM provenance and analysis pipeline) from `02-schema-contract.md` and
+`04-llm-output-schema.md`.
+=======
 **Last updated:** 2026-12-02
 **Current slice:** Slice 2a is complete. Slice 1b remains outstanding; Slice 2b is blocked on the
 provider/model decision.
@@ -12,6 +21,7 @@ See `progress.md` for acceptance criteria.
 Build Slice 1b: create `src/test/resources/fixtures/signals.json` (content list in `progress.md`) and an
 importer service that loads it idempotently into `source_channel` / `signal` / `signal_revision`.
 No new migration. Then continue with Slice 2b once a provider/model is selected.
+>>>>>>> 4a466db02841bd7b6851afe4b6f9a39b44c42d4f
 
 ## Decisions already made (do not reopen without reason)
 

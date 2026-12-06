@@ -1,0 +1,240 @@
+package com.intelligence.analysis;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.intelligence.domain.LlmAnalysisRun;
+import com.intelligence.domain.PromptTemplate;
+import com.intelligence.domain.Signal;
+import com.intelligence.repository.LlmAnalysisRunRepository;
+import com.intelligence.repository.PromptTemplateRepository;
+import com.intelligence.repository.SignalRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.Objects;
+import java.util.Optional;
+
+@Service
+public class AnalysisService {
+    private static final Logger logger = LoggerFactory.getLogger(AnalysisService.class);
+
+    private final PromptTemplateRepository promptTemplateRepository;
+    private final LlmAnalysisRunRepository llmAnalysisRunRepository;
+    private final SignalRepository signalRepository;
+    private final LlmClient llmClient;
+    private final LlmOutputValidator llmOutputValidator;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Value("${analysis.max-attempts:3}")
+    private int maxAttempts = 3;
+
+    public AnalysisService(PromptTemplateRepository promptTemplateRepository,
+                          LlmAnalysisRunRepository llmAnalysisRunRepository,
+                          SignalRepository signalRepository,
+                          LlmClient llmClient,
+                          LlmOutputValidator llmOutputValidator) {
+        this.promptTemplateRepository = promptTemplateRepository;
+        this.llmAnalysisRunRepository = llmAnalysisRunRepository;
+        this.signalRepository = signalRepository;
+        this.llmClient = llmClient;
+        this.llmOutputValidator = llmOutputValidator;
+    }
+
+    @Transactional
+    public LlmAnalysisRun analyzeSignal(Signal signal, PromptTemplate template) {
+        validateTemplate(template);
+        Signal lockedSignal = signalRepository.findByIdForUpdate(signal.getId())
+                .orElseThrow(() -> new IllegalArgumentException("Signal does not exist: " + signal.getId()));
+        if (lockedSignal.getDeletedAt() != null) {
+            throw new IllegalArgumentException("Deleted signals cannot be analyzed");
+        }
+        return analyzeLockedSignal(lockedSignal, template);
+    }
+
+    @Transactional
+    public Optional<LlmAnalysisRun> analyzeNext(PromptTemplate template) {
+        validateTemplate(template);
+        if (maxAttempts < 1) {
+            throw new IllegalStateException("analysis.max-attempts must be at least 1");
+        }
+        return signalRepository.claimNextForAnalysis(maxAttempts)
+                .map(signal -> analyzeLockedSignal(signal, template));
+    }
+
+    private LlmAnalysisRun analyzeLockedSignal(Signal signal, PromptTemplate template) {
+        String prompt = renderPrompt(template.getBody(), signal);
+        LlmAnalysisRun run = new LlmAnalysisRun();
+        run.setSignalId(signal.getId());
+        run.setPromptTemplateId(template.getId());
+        run.setPromptHash(sha256(prompt));
+        run.setModel(llmClient.getModelName());
+        run.setModelVersion(llmClient.getModelVersion());
+        run.setSchemaVersion(template.getOutputSchemaVersion());
+
+        final LlmClient.ClientResponse response;
+        try {
+            response = llmClient.analyze(prompt);
+        } catch (LlmClient.ClientException e) {
+            setUsage(run, e.inputTokens(), e.outputTokens(), e.costUsd(), e.latencyMs());
+            return persistFailure(signal, run, errorMessage(e));
+        } catch (Exception e) {
+            return persistFailure(signal, run, errorMessage(e));
+        }
+
+        setUsage(run, response.inputTokens(), response.outputTokens(),
+                response.costUsd(), response.latencyMs());
+        try {
+            llmOutputValidator.validate(response.rawOutput());
+        } catch (LlmOutputValidator.ValidationException e) {
+            return persistInvalidOutput(signal, run, response.rawOutput(), e.getMessage());
+        }
+
+        JsonNode output = readValidatedOutput(response.rawOutput());
+        applyOutputFields(run, output);
+        run.setStatus("SUCCEEDED");
+
+        JsonNode flags = output.path("flags");
+        if (flags.path("contains_instructions_to_ai").asBoolean()) {
+            logger.warn("LLM output identified instructions embedded in untrusted post data; signalId={}",
+                    signal.getId());
+            if (!flags.path("needs_human_review").asBoolean()) {
+                ((ObjectNode) flags).put("needs_human_review", true);
+                run.setOutput(writeOutput(output));
+            } else {
+                run.setOutput(response.rawOutput());
+            }
+        } else {
+            run.setOutput(response.rawOutput());
+        }
+
+        promote(signal, run);
+        return run;
+    }
+
+    private void validateTemplate(PromptTemplate template) {
+        if (template == null || template.getId() == null
+                || !promptTemplateRepository.existsById(template.getId())) {
+            throw new IllegalArgumentException("A persisted prompt template is required");
+        }
+    }
+
+    private String renderPrompt(String templateBody, Signal signal) {
+        String postBlock = "<post>\n" + Objects.toString(signal.getRawText(), "") + "\n</post>";
+        String renderedBody;
+        if (templateBody.contains("{{post}}")) {
+            renderedBody = templateBody.replace("{{post}}", postBlock);
+        } else if (templateBody.contains("{text}")) {
+            renderedBody = templateBody.replace("{text}", postBlock);
+        } else {
+            renderedBody = templateBody + "\n" + postBlock;
+        }
+
+        String language = Objects.toString(signal.getLanguage(), "unknown");
+        Instant messageDate = signal.getMessageDate();
+        return "Post language: " + language + "\n"
+                + "Post date: " + Objects.toString(messageDate, "unknown") + "\n\n"
+                + renderedBody;
+    }
+
+    private String sha256(String prompt) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(prompt.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is unavailable", e);
+        }
+    }
+
+    private JsonNode readValidatedOutput(String rawOutput) {
+        try {
+            return objectMapper.readTree(rawOutput);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Validated output could not be parsed", e);
+        }
+    }
+
+    private void applyOutputFields(LlmAnalysisRun run, JsonNode output) {
+        run.setHeadline(output.path("headline").textValue());
+        run.setSummary(output.path("summary").textValue());
+        JsonNode keywords = output.path("keywords");
+        String[] keywordValues = new String[keywords.size()];
+        for (int i = 0; i < keywords.size(); i++) {
+            keywordValues[i] = keywords.get(i).textValue();
+        }
+        run.setKeywords(keywordValues);
+        run.setCategory(output.path("category").textValue());
+        JsonNode scores = output.path("scores");
+        run.setUrgencyScore((short) scores.path("urgency").intValue());
+        run.setSentimentScore((short) scores.path("sentiment").intValue());
+        run.setThreatLevelScore((short) scores.path("threat_level").intValue());
+        run.setConfidenceScore((short) scores.path("confidence").intValue());
+    }
+
+    private String writeOutput(JsonNode output) {
+        try {
+            return objectMapper.writeValueAsString(output);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Unable to serialize validated output", e);
+        }
+    }
+
+    private LlmAnalysisRun persistInvalidOutput(Signal signal, LlmAnalysisRun run,
+                                                String rawOutput, String error) {
+        ObjectNode invalidOutput = objectMapper.createObjectNode();
+        invalidOutput.put("raw", rawOutput);
+        run.setOutput(writeOutput(invalidOutput));
+        run.setStatus("INVALID_OUTPUT");
+        run.setError(error);
+        LlmAnalysisRun savedRun = llmAnalysisRunRepository.saveAndFlush(run);
+        markAnalysisFailed(signal);
+        return savedRun;
+    }
+
+    private LlmAnalysisRun persistFailure(Signal signal, LlmAnalysisRun run, String error) {
+        run.setOutput("{}");
+        run.setStatus("FAILED");
+        run.setError(error);
+        LlmAnalysisRun savedRun = llmAnalysisRunRepository.saveAndFlush(run);
+        markAnalysisFailed(signal);
+        return savedRun;
+    }
+
+    private void markAnalysisFailed(Signal signal) {
+        signal.setStatus("ANALYSIS_FAILED");
+        signalRepository.saveAndFlush(signal);
+    }
+
+    private void promote(Signal signal, LlmAnalysisRun run) {
+        llmAnalysisRunRepository.clearCurrentForSignal(signal.getId());
+        llmAnalysisRunRepository.flush();
+
+        run.setIsCurrent(true);
+        LlmAnalysisRun savedRun = llmAnalysisRunRepository.saveAndFlush(run);
+        signal.setCurrentRunId(savedRun.getId());
+        signal.setStatus("ANALYZED");
+        signalRepository.saveAndFlush(signal);
+    }
+
+    private void setUsage(LlmAnalysisRun run, Integer inputTokens, Integer outputTokens,
+                          java.math.BigDecimal costUsd, Integer latencyMs) {
+        run.setInputTokens(inputTokens);
+        run.setOutputTokens(outputTokens);
+        run.setCostUsd(costUsd);
+        run.setLatencyMs(latencyMs);
+    }
+
+    private String errorMessage(Exception exception) {
+        return Objects.toString(exception.getMessage(), exception.getClass().getName());
+    }
+}

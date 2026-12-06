@@ -1,4 +1,8 @@
 -------------------------------------------------------------------------------
 Test set: com.intelligence.FoundationAndIngestionTest
 -------------------------------------------------------------------------------
+<<<<<<< HEAD
 Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 10.53 s -- in com.intelligence.FoundationAndIngestionTest
+=======
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.979 s -- in com.intelligence.FoundationAndIngestionTest
+>>>>>>> 4a466db02841bd7b6851afe4b6f9a39b44c42d4f

@@ -1,2 +1,6 @@
 /home/greg/projects/test/src/test/java/com/intelligence/FoundationAndIngestionTest.java
+<<<<<<< HEAD
 /home/greg/projects/test/src/test/java/com/intelligence/SignalFixtureImporterIntegrationTest.java
+=======
+/home/greg/projects/test/src/test/java/com/intelligence/AnalysisPipelineTest.java
+>>>>>>> 4a466db02841bd7b6851afe4b6f9a39b44c42d4f

@@ -1,4 +1,4 @@
-# Architecture Invariants
+#Architecture Invariants
 
 Rules an agent must not violate. Each rule is checkable. Scales, enums, and columns live in
 `02-schema-contract.md`, not here.

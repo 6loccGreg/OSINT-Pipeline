@@ -1,16 +1,32 @@
-com/intelligence/repository/SignalRepository.class
 com/intelligence/repository/SignalRevisionRepository.class
 com/intelligence/domain/Signal.class
+<<<<<<< HEAD
 com/intelligence/ingestion/SignalFixtureImporter$ImportResult.class
 com/intelligence/repository/SignalMetricSnapshotRepository.class
+=======
+com/intelligence/domain/PromptTemplate.class
+>>>>>>> 4a466db02841bd7b6851afe4b6f9a39b44c42d4f
 com/intelligence/domain/SignalTranslation.class
+com/intelligence/repository/PromptTemplateRepository.class
+com/intelligence/domain/LlmAnalysisRun.class
+com/intelligence/analysis/LlmOutputValidator$ValidationException.class
+com/intelligence/analysis/AnalysisService.class
+com/intelligence/repository/SignalTranslationRepository.class
+com/intelligence/repository/SourceChannelRepository.class
+com/intelligence/repository/LlmAnalysisRunRepository.class
+com/intelligence/repository/IngestionRunRepository.class
+com/intelligence/analysis/LlmOutputValidator.class
+com/intelligence/repository/SignalRepository.class
+com/intelligence/analysis/LlmClient$DefaultPlaceholderClient.class
+com/intelligence/repository/SignalMetricSnapshotRepository.class
+com/intelligence/analysis/LlmClient.class
+com/intelligence/analysis/DefaultLlmClient.class
 com/intelligence/Application.class
 com/intelligence/ingestion/SignalFixtureImporter.class
 com/intelligence/domain/SignalMetricSnapshot.class
 com/intelligence/ingestion/DevFixtureImportRunner.class
 com/intelligence/domain/SourceChannel.class
 com/intelligence/domain/IngestionRun.class
+com/intelligence/analysis/FakeLlmClient.class
+com/intelligence/analysis/LlmClient$ClientResponse.class
 com/intelligence/domain/SignalRevision.class
-com/intelligence/repository/SignalTranslationRepository.class
-com/intelligence/repository/SourceChannelRepository.class
-com/intelligence/repository/IngestionRunRepository.class

@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "type": "PERSON",
+      "canonical_name": "Valery Zaluzhny",
+      "description": "Ukrainian military commander",
+      "country_code": "UA",
+      "aliases": [
+        { "alias": "Залужний", "language": "uk" },
+        { "alias": "Zaluzhnyi", "language": "en" },
+        { "alias": "Zaluzhny", "language": "en" }
+      ]
+    }
+  ]
+}

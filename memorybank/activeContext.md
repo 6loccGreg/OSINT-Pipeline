@@ -2,26 +2,13 @@
 
 Short, rewritten every session. Delete anything that is no longer true.
 
-<<<<<<< HEAD
-**Last updated:** 2026-12-03
-**Current slice:** Slice 1b (Fixture importer) complete; Slice 2 is next.
+**Last updated:** 2026-12-07
+**Current slice:** Slice 3 (Normalization: entities and places) complete.
 
 ## Next step
 
-Implement Slice 2 (LLM provenance and analysis pipeline) from `02-schema-contract.md` and
-`04-llm-output-schema.md`.
-=======
-**Last updated:** 2026-12-02
-**Current slice:** Slice 2a is complete. Slice 1b remains outstanding; Slice 2b is blocked on the
-provider/model decision.
-See `progress.md` for acceptance criteria.
-
-## Next step
-
-Build Slice 1b: create `src/test/resources/fixtures/signals.json` (content list in `progress.md`) and an
-importer service that loads it idempotently into `source_channel` / `signal` / `signal_revision`.
-No new migration. Then continue with Slice 2b once a provider/model is selected.
->>>>>>> 4a466db02841bd7b6851afe4b6f9a39b44c42d4f
+Slice 4 remains blocked until its contract section and embedding model/dimension are decided. Do not
+start Slice 4 before both are recorded in the architecture/schema documentation.
 
 ## Decisions already made (do not reopen without reason)
 
@@ -35,6 +22,11 @@ No new migration. Then continue with Slice 2b once a provider/model is selected.
 - Slice 2 is split: 2a (DB, validator, fake client, pipeline core) needs no vendor; 2b (real client, worker) does.
 - Slice 2 schema objects already exist in V1; Slice 2a added no migration. LLM output validation uses
   networknt JSON Schema Validator 2.0.0 with Draft 2020-12.
+- Slice 3 schema tables already exist in V1; V3 verifies the required tables, indexes, and
+  `analysis_run_id` scoping columns without changing V1 or V2.
+- Slice 3 entity matching uses exact aliases before fuzzy aliases; scores >=85 auto-link, 50-84 queue
+  candidates, and scores below 50 are log-only. Gazetteer geometry is the only geometry source for
+  normalized locations.
 - Retry state is derived, not stored: attempts = count of non-`SUCCEEDED` runs for the signal. No new column.
 - Deleted posts (`deleted_at` set) are not analysed.
 - Slices 4 and 5 stay blocked until their contract sections are written.
@@ -43,7 +35,6 @@ No new migration. Then continue with Slice 2b once a provider/model is selected.
 
 - Scraper implementation (Slice 1c): in-process Java, or a separate worker (e.g. Python/Telethon) writing to the same DB? Not blocking.
 - LLM provider/model for analysis. Blocks Slice 2b only.
-- Gazetteer source and coverage for Slice 3 (GeoNames subset by country is the default; pick the country).
 - Retention period for raw payloads and signals (GDPR). Needed before any real data is collected.
 - Embedding model and dimension. Needed before Slice 4.
 - Frontend stack. Needed before Slice 5.

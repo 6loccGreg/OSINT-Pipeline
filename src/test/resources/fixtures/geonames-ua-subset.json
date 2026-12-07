@@ -1,0 +1,37 @@
+{
+  "country_code": "UA",
+  "places": [
+    {
+      "geonames_id": 706483,
+      "name": "Kharkiv",
+      "name_local": "Харків",
+      "place_type": "CITY",
+      "latitude": 49.9935,
+      "longitude": 36.2304
+    },
+    {
+      "geonames_id": 703448,
+      "name": "Kyiv",
+      "name_local": "Київ",
+      "place_type": "CITY",
+      "latitude": 50.4501,
+      "longitude": 30.5234
+    },
+    {
+      "geonames_id": 702550,
+      "name": "Lviv",
+      "name_local": "Львів",
+      "place_type": "CITY",
+      "latitude": 49.8397,
+      "longitude": 24.0297
+    },
+    {
+      "geonames_id": 698740,
+      "name": "Odesa",
+      "name_local": "Одеса",
+      "place_type": "CITY",
+      "latitude": 46.4775,
+      "longitude": 30.7326
+    }
+  ]
+}

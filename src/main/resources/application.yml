@@ -13,6 +13,10 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+normalization:
+  entity:
+    auto-link-threshold: 85
+    unresolved-threshold: 50
 
 
 

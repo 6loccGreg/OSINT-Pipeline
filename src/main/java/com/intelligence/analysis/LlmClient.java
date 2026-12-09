@@ -9,8 +9,8 @@ public interface LlmClient {
 
     record ClientResponse(
             String rawOutput,
-            int inputTokens,
-            int outputTokens,
+            Integer inputTokens,
+            Integer outputTokens,
             BigDecimal costUsd,
             int latencyMs
     ) {}
@@ -24,6 +24,15 @@ public interface LlmClient {
         public ClientException(String message, Integer inputTokens, Integer outputTokens,
                                BigDecimal costUsd, Integer latencyMs) {
             super(message);
+            this.inputTokens = inputTokens;
+            this.outputTokens = outputTokens;
+            this.costUsd = costUsd;
+            this.latencyMs = latencyMs;
+        }
+
+        public ClientException(String message, Integer inputTokens, Integer outputTokens,
+                               BigDecimal costUsd, Integer latencyMs, Throwable cause) {
+            super(message, cause);
             this.inputTokens = inputTokens;
             this.outputTokens = outputTokens;
             this.costUsd = costUsd;

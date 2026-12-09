@@ -14,5 +14,17 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
+app:
+  llm:
+    provider: ${APP_LLM_PROVIDER:fake}
+    gemini:
+      model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+      prompt-cost-per-1m: ${GEMINI_PROMPT_COST_PER_1M:0.30}
+      completion-cost-per-1m: ${GEMINI_COMPLETION_COST_PER_1M:2.50}
+    worker:
+      enabled: ${APP_LLM_WORKER_ENABLED:false}
+      poll-interval-ms: ${APP_LLM_WORKER_POLL_INTERVAL_MS:4000}
+      prompt-template-name: standard-analysis
+      prompt-template-version: 1
 
 

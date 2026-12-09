@@ -96,6 +96,7 @@ public class AnalysisService {
         try {
             llmOutputValidator.validate(response.rawOutput());
         } catch (LlmOutputValidator.ValidationException e) {
+            logEmbeddedInstructionsIfPresent(signal.getId(), response.rawOutput());
             return persistInvalidOutput(signal, run, response.rawOutput(), e.getMessage());
         }
 
@@ -119,6 +120,19 @@ public class AnalysisService {
 
         promote(signal, run);
         return run;
+    }
+
+    private void logEmbeddedInstructionsIfPresent(Long signalId, String rawOutput) {
+        try {
+            JsonNode output = objectMapper.readTree(rawOutput);
+            if (output != null && output.path("flags").path("contains_instructions_to_ai").asBoolean()) {
+                logger.warn("LLM output identified instructions embedded in untrusted post data; signalId={}",
+                        signalId);
+            }
+        } catch (JsonProcessingException e) {
+            logger.debug("Unable to inspect invalid LLM output for embedded instructions; signalId={}",
+                    signalId);
+        }
     }
 
     private void validateTemplate(PromptTemplate template) {

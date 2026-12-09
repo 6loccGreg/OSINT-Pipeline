@@ -25,7 +25,6 @@ Acceptance criteria (all passing)
 6. Editing a post path: new text stored as `signal_revision` #1, `edited_at` set, `raw_text` unchanged. [x]
 7. A signal with `reliability_grade = 'Z'` or an invalid `status` is rejected by the DB. [x]
 
-<<<<<<< HEAD
 ## Slice 1b: Fixture importer [x]
 
 Contract: Slice 1 schema in `02-schema-contract.md`; no migrations or schema changes.
@@ -51,32 +50,6 @@ Acceptance criteria
 Verification: `FoundationAndIngestionTest` 7/7 and
 `SignalFixtureImporterIntegrationTest` 1/1 pass; `mvn verify` succeeds with
 `ddl-auto=validate` and the existing Testcontainers Docker API 1.44 setting.
-
-## Slice 2: LLM provenance and analysis pipeline [ ]
-Contract: `02-schema-contract.md` > Slice 2, `04-llm-output-schema.md`
-=======
-## Slice 1b: Fixture importer [ ]
-
-Purpose: realistic data for Slices 2 and 3 without a Telegram connection.
-Contract: no new tables. Uses Slice 1 tables only.
->>>>>>> 4a466db02841bd7b6851afe4b6f9a39b44c42d4f
-
-- [ ] Fixture file `src/test/resources/fixtures/signals.json` (also loadable via a `dev` profile command)
-- [ ] Importer service: creates missing `source_channel`s, inserts signals via insert-or-ignore,
-      computes `content_hash`, sets `language`, writes `raw_payload`
-
-Fixture content must include: Russian, Ukrainian, Arabic and English posts; a forwarded post; a
-reply; an edited post (with revision); a deleted post (`deleted_at` set); a media-only post
-(empty `raw_text`); a duplicate-content post across two channels; one post containing a
-prompt-injection attempt ("ignore previous instructions ...").
-
-Acceptance criteria
-
-1. Importing the fixture file creates the expected channel and signal counts.
-2. Importing it a second time creates zero new rows.
-3. `content_hash` is identical for the two duplicate-content posts and differs from the others.
-4. Edited fixture post has one `signal_revision` and `edited_at` set; deleted fixture post has `deleted_at` set.
-5. Media-only post is stored with `raw_text = ''` and `has_media = true`.
 
 ## Slice 1c: Telegram collector [!] (deferred, blocked on scraper decision)
 
@@ -116,22 +89,30 @@ Acceptance criteria (all passing)
     `SUCCEEDED`. `FAILED` is retried up to `max_attempts` (default 3); `INVALID_OUTPUT` is retried at most once.
     After the limit the signal stays `ANALYSIS_FAILED` and is not picked again until manually reset. [x]
 
-## Slice 2b: Real LLM client and worker [!] (blocked on provider/model decision)
+## Slice 2b: Real LLM client and worker [~] (implementation complete; live call pending opt-in verification)
 
 Contract: `04-llm-output-schema.md`; no new tables.
 
-- [ ] `LlmClient` implementation for the chosen provider (no tools, no retrieval, no secrets in the call)
-- [ ] Seeded `prompt_template` v1 including score rubric and untrusted-data wrapper from `04-llm-output-schema.md`
-- [ ] Scheduled polling worker using the 2a analysis service
-- [ ] Token, cost, and latency recorded on every run
+- [x] Gemini `LlmClient` uses Spring `RestClient`, JSON-only output, API-key header, and no tools/retrieval.
+- [x] V4 additively seeds `prompt_template` v1 with the score rubric and untrusted-data wrapper.
+- [x] Scheduled polling worker uses the 2a analysis service, is disabled by default, and enforces a
+      minimum four-second delay (15 RPM).
+- [x] Token, cost, and latency are recorded when available; rates are configurable, defaulting to
+      USD 0.30 input and USD 2.50 output per 1M tokens.
+- [x] Default `mvn verify` keeps fake provider active and skips the tagged live test.
 
 Acceptance criteria
 
-1. Real call on 3 fixture posts (ru, ar, en) returns output that passes the validator, or is stored as `INVALID_OUTPUT`.
-2. Prompt-injection fixture post: pipeline behavior is unchanged; run is stored; `contains_instructions_to_ai`
-   is checked and reported. Tagged as an integration test, run manually (costs money, nondeterministic).
-3. `prompt_hash` differs when the template or post changes and is stable otherwise.
-4. Token counts and `cost_usd` are populated on `SUCCEEDED` and, where known, on failed runs.
+1. Tagged integration test covers Russian, Arabic, and English fixtures; it accepts validated output
+   or stored `INVALID_OUTPUT`. Live API execution was not performed during default verification.
+2. Tagged integration test covers the prompt-injection fixture; the pipeline stores the run and
+   checks/reports the instruction flag. Live API execution was not performed.
+3. Deterministic test verifies `prompt_hash` stability and sensitivity to template/post changes. [x]
+4. Deterministic tests verify token, cost, and latency persistence on success, invalid output, and
+   failures when metadata is available. [x]
+
+Manual opt-in command (requires `GEMINI_API_KEY`; incurs API usage):
+`GEMINI_API_KEY=... mvn -Dgroups=live-llm -Dtest=GeminiLiveLlmIntegrationTest test`
 
 ## Slice 3: Normalization (entities and places) [ ]
 
@@ -174,9 +155,7 @@ alerts/watchlists, analyst annotations (feedback for prompt eval), external refe
 ## Done log
 
 (append one line per completed slice or notable decision)
-<<<<<<< HEAD
 - Slice 1b: Added deterministic, idempotent fixture import and dev-profile runner; 8 tests pass.
-=======
 
 - 2026-12-02: Slice 1 complete, all 7 acceptance criteria passing. Deviations from contract: none recorded
   (if any exist, list them here and update `02-schema-contract.md`).
@@ -184,4 +163,5 @@ alerts/watchlists, analyst annotations (feedback for prompt eval), external refe
   added concurrency, retry, atomic-promotion and deleted-post criteria, tightened Slice 3.
 - 2026-12-02: Slice 2a complete; all 10 acceptance criteria pass. V1 already contains all Slice 2 schema
   objects, so no migration was added or required.
->>>>>>> 4a466db02841bd7b6851afe4b6f9a39b44c42d4f
+- Slice 2b implementation: Gemini client, prompt seed, scheduled worker, and deterministic/live test
+  coverage added; full default `mvn verify` passes (27 tests run, 1 live test skipped).

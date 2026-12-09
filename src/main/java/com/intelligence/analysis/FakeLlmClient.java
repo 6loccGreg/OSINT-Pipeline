@@ -4,7 +4,11 @@ import java.math.BigDecimal;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
 
+@Component
+@ConditionalOnProperty(name = "app.llm.provider", havingValue = "fake", matchIfMissing = true)
 public class FakeLlmClient implements LlmClient {
 
     private String mode = "SUCCESS";

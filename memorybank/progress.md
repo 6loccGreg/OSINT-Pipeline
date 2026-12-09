@@ -92,22 +92,30 @@ Acceptance criteria (all passing)
     `SUCCEEDED`. `FAILED` is retried up to `max_attempts` (default 3); `INVALID_OUTPUT` is retried at most once.
     After the limit the signal stays `ANALYSIS_FAILED` and is not picked again until manually reset. [x]
 
-## Slice 2b: Real LLM client and worker [!] (blocked on provider/model decision)
+## Slice 2b: Real LLM client and worker [~] (implementation complete; live call pending opt-in verification)
 
 Contract: `04-llm-output-schema.md`; no new tables.
 
-- [ ] `LlmClient` implementation for the chosen provider (no tools, no retrieval, no secrets in the call)
-- [ ] Seeded `prompt_template` v1 including score rubric and untrusted-data wrapper from `04-llm-output-schema.md`
-- [ ] Scheduled polling worker using the 2a analysis service
-- [ ] Token, cost, and latency recorded on every run
+- [x] Gemini `LlmClient` uses Spring `RestClient`, JSON-only output, API-key header, and no tools/retrieval.
+- [x] V4 additively seeds `prompt_template` v1 with the score rubric and untrusted-data wrapper.
+- [x] Scheduled polling worker uses the 2a analysis service, is disabled by default, and enforces a
+      minimum four-second delay (15 RPM).
+- [x] Token, cost, and latency are recorded when available; rates are configurable, defaulting to
+      USD 0.30 input and USD 2.50 output per 1M tokens.
+- [x] Default `mvn verify` keeps fake provider active and skips the tagged live test.
 
 Acceptance criteria
 
-1. Real call on 3 fixture posts (ru, ar, en) returns output that passes the validator, or is stored as `INVALID_OUTPUT`.
-2. Prompt-injection fixture post: pipeline behavior is unchanged; run is stored; `contains_instructions_to_ai`
-   is checked and reported. Tagged as an integration test, run manually (costs money, nondeterministic).
-3. `prompt_hash` differs when the template or post changes and is stable otherwise.
-4. Token counts and `cost_usd` are populated on `SUCCEEDED` and, where known, on failed runs.
+1. Tagged integration test covers Russian, Arabic, and English fixtures; it accepts validated output
+   or stored `INVALID_OUTPUT`. Live API execution was not performed during default verification.
+2. Tagged integration test covers the prompt-injection fixture; the pipeline stores the run and
+   checks/reports the instruction flag. Live API execution was not performed.
+3. Deterministic test verifies `prompt_hash` stability and sensitivity to template/post changes. [x]
+4. Deterministic tests verify token, cost, and latency persistence on success, invalid output, and
+   failures when metadata is available. [x]
+
+Manual opt-in command (requires `GEMINI_API_KEY`; incurs API usage):
+`GEMINI_API_KEY=... mvn -Dgroups=live-llm -Dtest=GeminiLiveLlmIntegrationTest test`
 
 ## Slice 3: Normalization (entities and places) [x]
 

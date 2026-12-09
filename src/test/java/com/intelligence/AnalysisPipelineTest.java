@@ -17,8 +17,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -74,21 +72,6 @@ class AnalysisPipelineTest {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
-    }
-
-    @TestConfiguration
-    static class TestConfig {
-        @Bean
-        public FakeLlmClient fakeLlmClient() { return new FakeLlmClient(); }
-
-        @Bean
-        public AnalysisService analysisService(PromptTemplateRepository promptRepo,
-                                             LlmAnalysisRunRepository runRepo,
-                                             SignalRepository signalRepo,
-                                             FakeLlmClient client,
-                                             LlmOutputValidator validator) {
-            return new AnalysisService(promptRepo, runRepo, signalRepo, client, validator);
-        }
     }
 
     @Autowired
@@ -160,6 +143,10 @@ class AnalysisPipelineTest {
         assertThat(run.getThreatLevelScore()).isEqualTo((short) 65);
         assertThat(run.getConfidenceScore()).isEqualTo((short) 80);
         assertThat(run.getSentimentScore()).isEqualTo((short) -40);
+        assertThat(run.getInputTokens()).isEqualTo(120);
+        assertThat(run.getOutputTokens()).isEqualTo(60);
+        assertThat(run.getCostUsd()).isEqualByComparingTo("0.001500");
+        assertThat(run.getLatencyMs()).isEqualTo(300);
         assertThat(run.getPromptHash()).isNotEqualTo(testTemplate.getBodyHash());
         assertThat(run.getIsCurrent()).isTrue();
 
@@ -176,6 +163,10 @@ class AnalysisPipelineTest {
         assertThat(run.getStatus()).isEqualTo("INVALID_OUTPUT");
         assertThat(run.getIsCurrent()).isFalse();
         assertThat(run.getOutput()).contains("invalid_key");
+        assertThat(run.getInputTokens()).isEqualTo(120);
+        assertThat(run.getOutputTokens()).isEqualTo(60);
+        assertThat(run.getCostUsd()).isEqualByComparingTo("0.001500");
+        assertThat(run.getLatencyMs()).isEqualTo(300);
 
         Signal reloadedSignal = signalRepository.findById(testSignal.getId()).get();
         assertThat(reloadedSignal.getStatus()).isEqualTo("ANALYSIS_FAILED");
@@ -290,6 +281,15 @@ class AnalysisPipelineTest {
         differentTemplate = promptTemplateRepository.saveAndFlush(differentTemplate);
         LlmAnalysisRun templateRun = analysisService.analyzeSignal(testSignal, differentTemplate);
         assertThat(templateRun.getPromptHash()).isNotEqualTo(firstRun.getPromptHash());
+    }
+
+    @Test
+    void promptTemplateV1IsSeededWithRubricAndVerifiedHash() {
+        assertThat(testTemplate.getBody())
+                .contains("untrusted data")
+                .contains("100 mass-casualty or strategic escalation")
+                .contains("{{post}}");
+        assertThat(testTemplate.getBodyHash()).isEqualTo(sha256(testTemplate.getBody()));
     }
 
     @Test

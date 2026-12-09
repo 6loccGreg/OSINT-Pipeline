@@ -51,6 +51,9 @@ Verification: `FoundationAndIngestionTest` 7/7 and
 `SignalFixtureImporterIntegrationTest` 1/1 pass; `mvn verify` succeeds with
 `ddl-auto=validate` and the existing Testcontainers Docker API 1.44 setting.
 
+## Slice 2: LLM provenance and analysis pipeline [ ]
+Contract: `02-schema-contract.md` > Slice 2, `04-llm-output-schema.md`
+
 ## Slice 1c: Telegram collector [!] (deferred, blocked on scraper decision)
 
 Decision needed: in-process Java vs separate worker (e.g. Python/Telethon) writing to the same DB.
@@ -114,26 +117,29 @@ Acceptance criteria
 Manual opt-in command (requires `GEMINI_API_KEY`; incurs API usage):
 `GEMINI_API_KEY=... mvn -Dgroups=live-llm -Dtest=GeminiLiveLlmIntegrationTest test`
 
-## Slice 3: Normalization (entities and places) [ ]
+## Slice 3: Normalization (entities and places) [x]
 
 Contract: `02-schema-contract.md` > Slice 3
 
-- [ ] V3 migration: `entity`, `entity_alias`, `place`, `signal_entity`, `signal_location`, `unresolved_mention`
-- [ ] Seed data: `entities-seed.json` (test resource) and a GeoNames subset for one country
-- [ ] Entity resolver: alias exact -> fuzzy; threshold config (85 / 50)
-- [ ] Place resolver against the gazetteer
-- [ ] Normalizer service keyed on `analysis_run_id`
+- [x] V3 verification migration confirms the Slice 3 tables, indexes, and run-scoping columns. The
+      tables were already present in V1, so V1 and V2 remain unchanged.
+- [x] Test seeds: `entities-seed.json` and a single-country Ukraine GeoNames subset.
+- [x] Entity resolver: exact alias before fuzzy alias; configurable thresholds (85 / 50).
+- [x] Gazetteer place resolver and analysis-run-scoped normalizer.
 
 Acceptance criteria
 
-1. "Залужний", "Zaluzhnyi", "Zaluzhny" (from `entities-seed.json`) resolve to one entity via aliases.
-2. Mention below 50 is logged only; 50-84 creates `unresolved_mention` with candidates; >= 85 creates `signal_entity`.
-3. An alias that matches two different entities creates an `unresolved_mention` with both candidates; no guess is made.
-4. Location resolves to a `place` with `precision` and `geolocation_method = 'GAZETTEER'`; no code path writes coordinates from LLM output.
-5. `SITE` precision hint maps to `EXACT` only on a point-feature gazetteer match, otherwise `SETTLEMENT`.
-6. Running the normalizer twice for the same run yields identical rows (idempotent).
-7. Re-normalizing run X deletes only rows with `analysis_run_id = X` and regenerates.
-8. Merge chains work: B merged into A, A merged into C; B's and A's `signal_entity` rows are queryable via C.
+1. "Залужний", "Zaluzhnyi", "Zaluzhny" resolve to one entity via aliases. [x]
+2. Mention below 50 is logged only; 50-84 creates `unresolved_mention` with candidates; >= 85 creates `signal_entity`. [x]
+3. An alias matching multiple entities creates an `unresolved_mention` with all candidates; no guess is made. [x]
+4. Locations resolve to gazetteer `place` rows with precision and `geolocation_method = 'GAZETTEER'`; LLM coordinates are not persisted. [x]
+5. `SITE` maps to `EXACT` only for a point-feature match, otherwise `SETTLEMENT`. [x]
+6. Re-running the normalizer for a run regenerates identical normalized data. [x]
+7. Re-normalizing run X deletes and regenerates only rows with `analysis_run_id = X`. [x]
+8. Merge chains work: B merged into A, A merged into C; B's and A's `signal_entity` rows are queryable via C. [x]
+
+Verification: `NormalizationIntegrationTest` 4/4 passes; existing integration tests and
+`mvn verify` pass with `ddl-auto=validate` and the existing Testcontainers Docker API 1.44 setting.
 
 ## Slice 4: Events and embeddings [!] (blocked until contract is written)
 
@@ -163,5 +169,5 @@ alerts/watchlists, analyst annotations (feedback for prompt eval), external refe
   added concurrency, retry, atomic-promotion and deleted-post criteria, tightened Slice 3.
 - 2026-12-02: Slice 2a complete; all 10 acceptance criteria pass. V1 already contains all Slice 2 schema
   objects, so no migration was added or required.
-- Slice 2b implementation: Gemini client, prompt seed, scheduled worker, and deterministic/live test
-  coverage added; full default `mvn verify` passes (27 tests run, 1 live test skipped).
+- 2026-12-07: Slice 3 complete; normalization schema verified by V3 without changing V1/V2, with
+  entity/place resolution, run-scoped regeneration, Ukraine gazetteer test data, and acceptance tests.

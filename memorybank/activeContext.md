@@ -3,12 +3,11 @@
 Short, rewritten every session. Delete anything that is no longer true.
 
 **Last updated:** 2026-12-14
-**Current slice:** Slice 5b (Analyst triage, channel management & interactive collector auth) is complete. Next up: **Slice 6 (Claims & Credibility)** followed by **Slice 7 (Spatial Rollups & Watchlists/Alerts)**.
+**Current slice:** Slice 6 (Claims and credibility) is complete. Next up: **Slice 7 (Spatial Rollups & Watchlists/Alerts — Issue #7)**.
 
 ## Next step
 
-1. Contract & implement **Slice 6 (Claims & Credibility)**: `V6__claims_and_credibility.sql` (`claim`, `claim_evidence`), deterministic `ClaimNormalizationService` extracting `llm_analysis_run.output.claims[]` (scoped by `analysis_run_id`), `/api/claims` endpoints, and Frontend **Claims** tab showing stances & Admiralty reliability grades.
-2. Contract & implement **Slice 7 (Spatial Rollups & Watchlists/Alerts)**: `V7__watchlists_and_alerts.sql` (`watchlist`, `alert`), PostGIS/H3 map density endpoint, `WatchlistEvaluatorService`, and Frontend **Alerts & Watchlists** tab + map heatmap toggle.
+Contract & implement **Slice 7 (Spatial Rollups & Watchlists/Alerts)** (Issue #7): `V7__watchlists_and_alerts.sql` (`watchlist`, `alert`), PostGIS/H3 map density endpoint (`/api/map/density.geojson`), `WatchlistEvaluatorService` wired into `SignalPipelineOrchestrator`, and Frontend **Alerts & Watchlists** tab + map heatmap toggle.
 
 ## Decisions already made (do not reopen without reason)
 

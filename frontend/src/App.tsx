@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from './api/client';
 import type {
   ChannelItem,
+  ClaimDetail,
+  ClaimSummary,
   EntityDetail,
   EntitySummary,
   EventDetail,
@@ -13,11 +15,12 @@ import type {
 } from './api/types';
 import { EventsMap } from './components/EventsMap';
 
-type Tab = 'events' | 'signals' | 'entities' | 'triage' | 'channels';
+type Tab = 'events' | 'signals' | 'entities' | 'claims' | 'triage' | 'channels';
 type DrawerState =
   | { kind: 'event'; data: EventDetail }
   | { kind: 'signal'; data: SignalDetail }
   | { kind: 'entity'; data: EntityDetail }
+  | { kind: 'claim'; data: ClaimDetail }
   | null;
 
 function formatUtc(iso: string | null): string {
@@ -41,6 +44,10 @@ export function App() {
 
   const [entities, setEntities] = useState<EntitySummary[]>([]);
   const [entityQuery, setEntityQuery] = useState('');
+
+  const [claims, setClaims] = useState<ClaimSummary[]>([]);
+  const [claimStatus, setClaimStatus] = useState('');
+  const [claimQuery, setClaimQuery] = useState('');
 
   const [mentions, setMentions] = useState<UnresolvedMentionItem[]>([]);
   const [channels, setChannels] = useState<ChannelItem[]>([]);
@@ -88,12 +95,21 @@ export function App() {
         .listEntities({ q: entityQuery || undefined, limit: 100 })
         .then((page) => setEntities(page.items))
         .catch((err: Error) => setError(err.message));
+    } else if (tab === 'claims') {
+      api
+        .listClaims({
+          status: claimStatus || undefined,
+          q: claimQuery || undefined,
+          limit: 100,
+        })
+        .then((page) => setClaims(page.items))
+        .catch((err: Error) => setError(err.message));
     } else if (tab === 'triage') {
       refreshMentions();
     } else if (tab === 'channels') {
       refreshChannels();
     }
-  }, [tab, eventTypeFilter, signalCategory, signalQuery, minThreat, entityQuery]);
+  }, [tab, eventTypeFilter, signalCategory, signalQuery, minThreat, entityQuery, claimStatus, claimQuery]);
 
   const openEvent = (id: number) => {
     api
@@ -116,6 +132,13 @@ export function App() {
       .catch((err: Error) => setError(err.message));
   };
 
+  const openClaim = (id: number) => {
+    api
+      .getClaim(id)
+      .then((data) => setDrawer({ kind: 'claim', data }))
+      .catch((err: Error) => setError(err.message));
+  };
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -132,6 +155,9 @@ export function App() {
           </button>
           <button className={tab === 'entities' ? 'active' : ''} onClick={() => setTab('entities')}>
             Entities
+          </button>
+          <button className={tab === 'claims' ? 'active' : ''} onClick={() => setTab('claims')}>
+            Claims
           </button>
           <button className={tab === 'triage' ? 'active' : ''} onClick={() => setTab('triage')}>
             Triage ({mentions.length})
@@ -268,6 +294,42 @@ export function App() {
                 </article>
               ))}
               {entities.length === 0 && <p className="empty">No entities found.</p>}
+            </div>
+          </section>
+        )}
+
+        {tab === 'claims' && (
+          <section className="full-pane">
+            <div className="filters">
+              <input
+                type="search"
+                placeholder="Search claims..."
+                value={claimQuery}
+                onChange={(e) => setClaimQuery(e.target.value)}
+              />
+              <select value={claimStatus} onChange={(e) => setClaimStatus(e.target.value)}>
+                <option value="">All statuses</option>
+                <option value="UNVERIFIED">UNVERIFIED</option>
+                <option value="CORROBORATED">CORROBORATED</option>
+                <option value="CONTESTED">CONTESTED</option>
+                <option value="REFUTED">REFUTED</option>
+              </select>
+            </div>
+            <div className="card-list">
+              {claims.map((c) => (
+                <article key={c.id} className="card" onClick={() => openClaim(c.id)}>
+                  <div className="card-meta">
+                    <span className="badge">{c.status}</span>
+                    <span>Credibility: {c.credibilityGrade}/6</span>
+                    <span>Support: {c.supportCount}</span>
+                    <span>Contest: {c.contestCount}</span>
+                    <span>{c.distinctChannels} channels</span>
+                    <span>{formatUtc(c.lastSeenAt)}</span>
+                  </div>
+                  <h3>{c.canonicalText}</h3>
+                </article>
+              ))}
+              {claims.length === 0 && <p className="empty">No extracted claims found.</p>}
             </div>
           </section>
         )}
@@ -548,6 +610,63 @@ export function App() {
                     <li key={sig.id}>
                       <button onClick={() => openSignal(sig.id)}>
                         {sig.headline ?? `Signal #${sig.id}`} · {formatUtc(sig.messageDate)}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {drawer.kind === 'claim' && (
+              <div>
+                <span className="badge">{drawer.data.claim.status}</span>
+                <h2>{drawer.data.claim.canonicalText}</h2>
+                <p className="muted">
+                  First seen {formatUtc(drawer.data.claim.firstSeenAt)} · Last seen{' '}
+                  {formatUtc(drawer.data.claim.lastSeenAt)}
+                </p>
+
+                <div className="filters">
+                  <select
+                    value={drawer.data.claim.credibilityGrade}
+                    onChange={(e) =>
+                      api
+                        .updateClaim(drawer.data.claim.id, { credibilityGrade: e.target.value })
+                        .then((updated) => setDrawer({ kind: 'claim', data: updated }))
+                        .catch((err: Error) => setError(err.message))
+                    }
+                  >
+                    {['1', '2', '3', '4', '5', '6'].map((g) => (
+                      <option key={g} value={g}>
+                        Credibility {g}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={drawer.data.claim.status}
+                    onChange={(e) =>
+                      api
+                        .updateClaim(drawer.data.claim.id, { status: e.target.value })
+                        .then((updated) => setDrawer({ kind: 'claim', data: updated }))
+                        .catch((err: Error) => setError(err.message))
+                    }
+                  >
+                    {['UNVERIFIED', 'CORROBORATED', 'CONTESTED', 'REFUTED'].map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <h4>Source Evidence ({drawer.data.evidence.length})</h4>
+                <ul className="link-list">
+                  {drawer.data.evidence.map((ev) => (
+                    <li key={ev.id}>
+                      <button onClick={() => openSignal(ev.signalId)}>
+                        [{ev.sourceStance}] {ev.channelTitle ?? ev.channelUsername ?? 'Channel'} (Reliability{' '}
+                        {ev.channelReliabilityGrade ?? 'F'})
+                        {ev.attributedTo ? ` · attr: ${ev.attributedTo}` : ''}
                       </button>
                     </li>
                   ))}

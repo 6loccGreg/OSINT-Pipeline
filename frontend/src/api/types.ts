@@ -195,3 +195,34 @@ export interface ChannelItem {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface ClaimSummary {
+  id: number;
+  canonicalText: string;
+  credibilityGrade: string;
+  status: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  evidenceCount: number;
+  supportCount: number;
+  contestCount: number;
+  distinctChannels: number;
+}
+
+export interface ClaimEvidenceItem {
+  id: number;
+  signalId: number;
+  headline: string | null;
+  messageDate: string;
+  channelTitle: string | null;
+  channelUsername: string | null;
+  channelReliabilityGrade: string | null;
+  sourceStance: string;
+  attributedTo: string | null;
+  extractedText: string;
+}
+
+export interface ClaimDetail {
+  claim: ClaimSummary;
+  evidence: ClaimEvidenceItem[];
+}

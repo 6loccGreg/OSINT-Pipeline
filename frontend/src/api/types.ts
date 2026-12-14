@@ -195,3 +195,72 @@ export interface ChannelItem {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface ClaimSummary {
+  id: number;
+  canonicalText: string;
+  credibilityGrade: string;
+  status: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  evidenceCount: number;
+  supportCount: number;
+  contestCount: number;
+  distinctChannels: number;
+}
+
+export interface ClaimEvidenceItem {
+  id: number;
+  signalId: number;
+  headline: string | null;
+  messageDate: string;
+  channelTitle: string | null;
+  channelUsername: string | null;
+  channelReliabilityGrade: string | null;
+  sourceStance: string;
+  attributedTo: string | null;
+  extractedText: string;
+}
+
+export interface ClaimDetail {
+  claim: ClaimSummary;
+  evidence: ClaimEvidenceItem[];
+}
+
+export interface WatchlistItem {
+  id: number;
+  name: string;
+  description: string | null;
+  active: boolean;
+  keywords: string[];
+  categories: string[];
+  entityIds: number[];
+  minThreatLevel: number | null;
+  centerLon: number | null;
+  centerLat: number | null;
+  radiusKm: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AlertItem {
+  id: number;
+  watchlistId: number;
+  watchlistName: string;
+  signalId: number;
+  signalHeadline: string | null;
+  signalMessageDate: string;
+  matchedRules: string[];
+  status: string;
+  createdAt: string;
+  acknowledgedAt: string | null;
+}
+
+export interface DensityFeatureCollection {
+  type: 'FeatureCollection';
+  features: Array<{
+    type: 'Feature';
+    geometry: { type: 'Point'; coordinates: [number, number] };
+    properties: { eventCount: number; signalCount: number; cellDegrees: number };
+  }>;
+}

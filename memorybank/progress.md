@@ -246,6 +246,48 @@ Acceptance criteria (all passing)
 
 Verification: `TriageAndChannelApiIntegrationTest` 3/3, `npm --prefix frontend run build`, and `go -C collector test -v ./... && go -C collector build ./...` all pass.
 
+## Slice 6: Claims and credibility [x]
+
+Contract: `.clinerules/02-schema-contract.md` > Slice 6.
+
+- [x] `V6__claims_and_credibility.sql` creates `claim` and `claim_evidence` with contracted constraints and indexes; Hibernate `validate` passes.
+- [x] `ClaimNormalizationService` deterministically extracts `llm_analysis_run.output.claims[]` scoped by `analysis_run_id`, deduplicates via `normalized_hash`, and derives `UNVERIFIED` / `CORROBORATED` / `CONTESTED` status.
+- [x] Wired into `SignalPipelineOrchestrator` alongside `NormalizationService`.
+- [x] `GET /api/claims`, `GET /api/claims/{id}`, and `PATCH /api/claims/{id}` (Admiralty credibility 1–6 and status override).
+- [x] Frontend **Claims** tab with stance summary, evidence drawer showing channel Admiralty reliability grades (`A–F`), and credibility selector (`1–6`).
+
+Acceptance criteria (all passing)
+
+1. V6 applies cleanly on an empty database and Hibernate `ddl-auto=validate` passes. [x]
+2. Normalizing claims from two distinct channels asserting the same claim creates one `claim` with `status = 'CORROBORATED'` and two `claim_evidence` rows. [x]
+3. A third signal denying or questioning the same claim transitions `status = 'CONTESTED'`. [x]
+4. Re-normalizing run X deletes and regenerates only `claim_evidence` rows for run X without duplicating claims. [x]
+5. `GET /api/claims`, `GET /api/claims/{id}`, and `PATCH /api/claims/{id}` return accurate stance counts, separate source reliability grades (`A–F`) from claim credibility (`1–6`), and persist analyst overrides. [x]
+6. `frontend/` builds cleanly with the new Claims tab. [x]
+
+Verification: `ClaimsAndCredibilityIntegrationTest` 1/1, `npm --prefix frontend run build`, and `go -C collector test -v ./... && go -C collector build ./...` all pass.
+
+## Slice 7: Spatial rollups and watchlists/alerts [x]
+
+Contract: `.clinerules/02-schema-contract.md` > Slice 7.
+
+- [x] `V7__watchlists_and_alerts.sql` creates `watchlist` and `alert` tables with contracted constraints and indexes; Hibernate `validate` passes.
+- [x] `WatchlistEvaluatorService` evaluates active watchlists (keywords, categories, entity merge trees, threat threshold, PostGIS radius) idempotently and is wired into `SignalPipelineOrchestrator`.
+- [x] `GET /api/map/density.geojson` aggregates geolocated events into PostGIS spatial grid cells.
+- [x] `GET/POST/PATCH /api/watchlists` and `GET/PATCH /api/alerts` endpoints.
+- [x] Frontend **Alerts & Watchlists** tab + MapLibre **Density Heatmap** toggle.
+
+Acceptance criteria (all passing)
+
+1. V7 applies cleanly from an empty database and Hibernate `ddl-auto=validate` passes. [x]
+2. A signal matching a watchlist's keyword, category, threat threshold, and PostGIS radius creates an `OPEN` alert idempotently (re-evaluation creates zero duplicates). [x]
+3. A signal failing any configured watchlist criterion creates no alert. [x]
+4. `GET /api/alerts` and `PATCH /api/alerts/{id}` transition alerts to `ACKNOWLEDGED` / `DISMISSED`. [x]
+5. `GET /api/map/density.geojson` returns aggregated spatial cell features with `eventCount` and `signalCount`. [x]
+6. `frontend/` builds cleanly with the Alerts & Watchlists tab and MapLibre heatmap layer. [x]
+
+Verification: `WatchlistsAndRollupsIntegrationTest` 1/1, `npm --prefix frontend run build`, and `go -C collector test -v ./... && go -C collector build ./...` all pass.
+
 ## Later
 
 Claims and credibility, narratives, entity relations, channel amplification graph,
@@ -269,3 +311,5 @@ alerts/watchlists, analyst annotations (feedback for prompt eval), external refe
 - 2026-12-14: Completed Slice 5 (Spring Boot Read API `/api/{events,map/events.geojson,signals,entities}` with PostGIS bbox/GeoJSON and recursive `merged_into_id` CTE traversal + React/Vite/TypeScript/MapLibre GL JS analyst workstation in `frontend/`); all 45 offline backend tests and `frontend` production build pass.
 - 2026-12-14: Completed Slice 1c (standalone Go Telegram ingestion service in `collector/` using `gotd/td` + `pgx/v5` with idempotent ingestion, revision/deletion/metric capture, flood-wait handling, and 90-day GDPR retention erasure); `go test ./...` and `go build ./...` pass.
 - 2026-12-14: Added `docker-compose.yml` + Postgres 16/PostGIS/pgvector Dockerfile + `.env.example`, and completed Slice 5b (unresolved-mention triage, cycle-safe entity merge, channel management API + frontend Triage/Channels tabs, and interactive `gotd/td` phone/OTP/2FA auth in Go collector).
+- 2026-12-14: Completed Slice 6 (`V6__claims_and_credibility.sql`, `ClaimNormalizationService` wired into `SignalPipelineOrchestrator`, `/api/claims` read/override API, frontend Claims tab, and `claim_evidence` cleanup in Go GDPR erasure); `ClaimsAndCredibilityIntegrationTest`, frontend build, and Go collector tests all pass.
+- 2026-12-14: Completed Slice 7 (`V7__watchlists_and_alerts.sql`, `WatchlistEvaluatorService` wired into `SignalPipelineOrchestrator`, `/api/watchlists`, `/api/alerts`, `/api/map/density.geojson`, frontend Alerts & Watchlists tab + MapLibre Density Heatmap toggle, and `alert` cleanup in Go GDPR erasure); `WatchlistsAndRollupsIntegrationTest`, frontend build, and Go collector tests all pass.

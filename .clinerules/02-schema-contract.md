@@ -493,8 +493,105 @@ No new tables or Flyway migrations required; operates on existing `unresolved_me
 
 ---
 
+# SLICE 6: Claims and credibility
+
+```sql
+CREATE TABLE claim (
+  id                 bigserial PRIMARY KEY,
+  canonical_text     text NOT NULL,
+  normalized_hash    char(64) NOT NULL UNIQUE,
+  credibility_grade  char(1) NOT NULL DEFAULT '6' CHECK (credibility_grade IN ('1','2','3','4','5','6')),
+  status             text NOT NULL DEFAULT 'UNVERIFIED'
+    CHECK (status IN ('UNVERIFIED','CORROBORATED','CONTESTED','REFUTED')),
+  first_seen_at      timestamptz NOT NULL DEFAULT now(),
+  last_seen_at       timestamptz NOT NULL DEFAULT now(),
+  created_at         timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_claim_status ON claim (status);
+CREATE INDEX idx_claim_last_seen ON claim (last_seen_at DESC);
+
+CREATE TABLE claim_evidence (
+  id               bigserial PRIMARY KEY,
+  claim_id         bigint NOT NULL REFERENCES claim(id),
+  signal_id        bigint NOT NULL REFERENCES signal(id),
+  analysis_run_id  bigint NOT NULL REFERENCES llm_analysis_run(id),
+  source_stance    text NOT NULL CHECK (source_stance IN ('ASSERTS','REPORTS_OTHERS','DENIES','QUESTIONS')),
+  attributed_to    text,
+  extracted_text   text NOT NULL,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (analysis_run_id, claim_id, source_stance)
+);
+CREATE INDEX idx_ce_claim ON claim_evidence (claim_id);
+CREATE INDEX idx_ce_signal ON claim_evidence (signal_id);
+CREATE INDEX idx_ce_run ON claim_evidence (analysis_run_id);
+```
+
+Claim normalization and API behavior:
+
+- `ClaimNormalizationService` deterministically reads `llm_analysis_run.output.claims[]` (never
+  calls the LLM), scoped by `analysis_run_id` (re-running deletes and regenerates only rows for
+  that `analysis_run_id`).
+- Claims are deduplicated by `normalized_hash` (SHA-256 of whitespace/case/punctuation-normalized
+  claim text).
+- Claim status is derived from current-run, non-deleted `claim_evidence`: `CONTESTED` if both
+  supporting (`ASSERTS`/`REPORTS_OTHERS`) and contesting (`DENIES`/`QUESTIONS`) stances exist,
+  `CORROBORATED` if >= 2 distinct channels support it with no contestation, else `UNVERIFIED`.
+  Source reliability (`source_channel.reliability_grade`, A–F) remains separate from information
+  credibility (`claim.credibility_grade`, 1–6).
+- HTTP API: `GET /api/claims` (filters: `status`, `credibilityGrade`, `q`, `limit`, `offset`),
+  `GET /api/claims/{id}` (full evidence with channel reliability grades), and `PATCH /api/claims/{id}`
+  (analyst override of `credibilityGrade` and `status`).
+
+---
+
+# SLICE 7: Spatial rollups and watchlists/alerts
+
+```sql
+CREATE TABLE watchlist (
+  id               bigserial PRIMARY KEY,
+  name             text NOT NULL UNIQUE,
+  description      text,
+  active           boolean NOT NULL DEFAULT true,
+  keywords         text[] NOT NULL DEFAULT '{}',
+  categories       text[] NOT NULL DEFAULT '{}',
+  entity_ids       bigint[] NOT NULL DEFAULT '{}',
+  min_threat_level smallint CHECK (min_threat_level BETWEEN 0 AND 100),
+  center_geom      geography(Point, 4326),
+  radius_km        double precision CHECK (radius_km IS NULL OR radius_km > 0),
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_watchlist_active ON watchlist (id) WHERE active;
+
+CREATE TABLE alert (
+  id              bigserial PRIMARY KEY,
+  watchlist_id    bigint NOT NULL REFERENCES watchlist(id),
+  signal_id       bigint NOT NULL REFERENCES signal(id),
+  matched_rules   text[] NOT NULL DEFAULT '{}',
+  status          text NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','ACKNOWLEDGED','DISMISSED')),
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  acknowledged_at timestamptz,
+  UNIQUE (watchlist_id, signal_id)
+);
+CREATE INDEX idx_alert_status ON alert (status, created_at DESC);
+CREATE INDEX idx_alert_signal ON alert (signal_id);
+```
+
+Rollup and alerting behavior:
+
+- `WatchlistEvaluatorService` evaluates active watchlists against a signal's current analysis run,
+  current-run entities (traversing `merged_into_id`), and PostGIS `ST_DWithin` against `center_geom`
+  (`radius_km * 1000` meters). Every configured criterion on a watchlist must match (AND semantics),
+  and alerts are inserted idempotently via `ON CONFLICT (watchlist_id, signal_id) DO NOTHING`.
+- Wired into `SignalPipelineOrchestrator` after clustering.
+- `GET /api/map/density.geojson?cellDegrees=0.5` aggregates geolocated events into PostGIS spatial
+  grid cells (`ST_SnapToGrid`) returning an RFC 7946 `FeatureCollection` with `eventCount` and
+  `signalCount` properties.
+- `GET/POST/PATCH /api/watchlists` and `GET/PATCH /api/alerts` manage watchlists and alert status.
+
+---
+
 # NOT YET IN CONTRACT (do not build)
 
-`conflict`, `claim`, `claim_evidence`, `narrative`, `entity_relation`, `channel_relation`,
-rollup tables, `case*`, `watchlist`, `alert*`, `app_user`, `audit_log`, `external_reference`.
-Add to this file (with DDL) before implementing.
+`conflict`, `narrative`, `entity_relation`, `channel_relation`, `case*`, `app_user`,
+`audit_log`, `external_reference`. Add to this file (with DDL) before implementing.

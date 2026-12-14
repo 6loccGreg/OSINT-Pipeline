@@ -3,12 +3,11 @@
 Short, rewritten every session. Delete anything that is no longer true.
 
 **Last updated:** 2026-12-14
-**Current slice:** Slice 5b (Analyst triage, channel management & interactive collector auth) is complete. Next up: **Slice 6 (Claims & Credibility)** followed by **Slice 7 (Spatial Rollups & Watchlists/Alerts)**.
+**Current slice:** All planned slices (`1`, `1b`, `1c`, `2a`, `2b`, `3`, `4`, `4b`, `5`, `5b`, `6`, `7`) are complete and verified!
 
 ## Next step
 
-1. Contract & implement **Slice 6 (Claims & Credibility)**: `V6__claims_and_credibility.sql` (`claim`, `claim_evidence`), deterministic `ClaimNormalizationService` extracting `llm_analysis_run.output.claims[]` (scoped by `analysis_run_id`), `/api/claims` endpoints, and Frontend **Claims** tab showing stances & Admiralty reliability grades.
-2. Contract & implement **Slice 7 (Spatial Rollups & Watchlists/Alerts)**: `V7__watchlists_and_alerts.sql` (`watchlist`, `alert`), PostGIS/H3 map density endpoint, `WatchlistEvaluatorService`, and Frontend **Alerts & Watchlists** tab + map heatmap toggle.
+Review and merge the stacked PRs (#5 → #14 → #15), run `docker compose up --build` for manual end-to-end testing, or pick the next roadmap issue from GitHub (#8 Tech Debt, #9 Narratives/Amplification Graph, #10 Semantic Search & Translations, #11 External Enrichment, #12 Cases & Prompt Eval, #13 CI/CD & Auth).
 
 ## Decisions already made (do not reopen without reason)
 

@@ -9,6 +9,7 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.Optional;
 
 public interface SignalRepository extends JpaRepository<Signal, Long> {
@@ -21,6 +22,7 @@ public interface SignalRepository extends JpaRepository<Signal, Long> {
             SELECT s.*
             FROM signal s
             WHERE s.deleted_at IS NULL
+              AND s.id NOT IN (:excludedIds)
               AND (
                 s.status = 'NEW'
                 OR (
@@ -41,7 +43,8 @@ public interface SignalRepository extends JpaRepository<Signal, Long> {
             LIMIT 1
             FOR UPDATE OF s SKIP LOCKED
             """, nativeQuery = true)
-    Optional<Signal> claimNextForAnalysis(@Param("maxAttempts") int maxAttempts);
+    Optional<Signal> claimNextForAnalysisExcluding(@Param("maxAttempts") int maxAttempts,
+                                                   @Param("excludedIds") Collection<Long> excludedIds);
 
     @Modifying
     @Query(value = "INSERT INTO signal (source_channel_id, telegram_message_id, message_date, raw_text, language, content_hash, " +

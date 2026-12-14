@@ -42,9 +42,7 @@ Review and merge the stacked PRs (#5 → #14 → #15), run `docker compose up --
 - Tests that delete `signal` rows must set `SET LOCAL app.allow_erasure = 'on'` in the transaction.
 - `target/` was previously committed to git (before `.gitignore` was added); untrack with `git rm -r --cached target`.
 - `V2__seed_data.sql` seeds 2 channels, 3 places, 2 entities, and 15 sample signals unconditionally in main migrations (affects both dev and tests).
-- `AnalysisService.analyzeNext()` holds a DB transaction and row lock across the synchronous HTTP LLM call (fine for single-worker prototype; split claim/call/persist before scaling concurrency).
-- `EntityResolver.resolve()` loads all `entity_alias` rows into memory per mention and does not resolve `merged_into_id` during write (merges are resolved at query time).
-- Slice 1/2 JPA entities (`Signal`, `LlmAnalysisRun`) use `String` for status/category while Slice 3/4 entities use Java enums (`NormalizationTypes`, `Event.Status`).
+- Slice 1/2 JPA entities (`Signal`, `LlmAnalysisRun`) use `String` for status/category while Slice 3/4/6/7 entities use Java enums (`NormalizationTypes`, `Event.Status`, `Claim.Status`, `Alert.Status`).
 
 ## Session protocol
 

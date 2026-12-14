@@ -14,19 +14,25 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class AnalysisService {
     private static final Logger logger = LoggerFactory.getLogger(AnalysisService.class);
+    private static final List<Long> NO_EXCLUDED_IDS = List.of(-1L);
 
     private final PromptTemplateRepository promptTemplateRepository;
     private final LlmAnalysisRunRepository llmAnalysisRunRepository;
@@ -34,65 +40,107 @@ public class AnalysisService {
     private final LlmClient llmClient;
     private final LlmOutputValidator llmOutputValidator;
     private final ObjectMapper objectMapper;
+    private final TransactionTemplate txTemplate;
+    private final Set<Long> inFlightSignalIds = ConcurrentHashMap.newKeySet();
 
     @Value("${analysis.max-attempts:3}")
     private int maxAttempts = 3;
 
     public AnalysisService(PromptTemplateRepository promptTemplateRepository,
-                          LlmAnalysisRunRepository llmAnalysisRunRepository,
-                          SignalRepository signalRepository,
-                          LlmClient llmClient,
-                          LlmOutputValidator llmOutputValidator,
-                          ObjectMapper objectMapper) {
+                           LlmAnalysisRunRepository llmAnalysisRunRepository,
+                           SignalRepository signalRepository,
+                           LlmClient llmClient,
+                           LlmOutputValidator llmOutputValidator,
+                           ObjectMapper objectMapper,
+                           PlatformTransactionManager transactionManager) {
         this.promptTemplateRepository = promptTemplateRepository;
         this.llmAnalysisRunRepository = llmAnalysisRunRepository;
         this.signalRepository = signalRepository;
         this.llmClient = llmClient;
         this.llmOutputValidator = llmOutputValidator;
         this.objectMapper = objectMapper;
+        this.txTemplate = new TransactionTemplate(transactionManager);
     }
 
-    @Transactional
     public LlmAnalysisRun analyzeSignal(Signal signal, PromptTemplate template) {
-        validateTemplate(template);
-        Signal lockedSignal = signalRepository.findByIdForUpdate(signal.getId())
-                .orElseThrow(() -> new IllegalArgumentException("Signal does not exist: " + signal.getId()));
-        if (lockedSignal.getDeletedAt() != null) {
-            throw new IllegalArgumentException("Deleted signals cannot be analyzed");
-        }
-        return analyzeLockedSignal(lockedSignal, template);
+        ClaimedSignal claimed = txTemplate.execute(status -> {
+            validateTemplate(template);
+            Signal lockedSignal = signalRepository.findByIdForUpdate(signal.getId())
+                    .orElseThrow(() -> new IllegalArgumentException("Signal does not exist: " + signal.getId()));
+            if (lockedSignal.getDeletedAt() != null) {
+                throw new IllegalArgumentException("Deleted signals cannot be analyzed");
+            }
+            inFlightSignalIds.add(lockedSignal.getId());
+            return new ClaimedSignal(lockedSignal.getId(), renderPrompt(template.getBody(), lockedSignal));
+        });
+        return executeAndPersist(claimed, template);
     }
 
-    @Transactional
     public Optional<LlmAnalysisRun> analyzeNext(PromptTemplate template) {
-        validateTemplate(template);
-        if (maxAttempts < 1) {
-            throw new IllegalStateException("analysis.max-attempts must be at least 1");
+        ClaimedSignal claimed = txTemplate.execute(status -> {
+            validateTemplate(template);
+            if (maxAttempts < 1) {
+                throw new IllegalStateException("analysis.max-attempts must be at least 1");
+            }
+            List<Long> excluded = inFlightSignalIds.isEmpty()
+                    ? NO_EXCLUDED_IDS
+                    : new ArrayList<>(inFlightSignalIds);
+            Optional<Signal> next = signalRepository.claimNextForAnalysisExcluding(maxAttempts, excluded);
+            if (next.isEmpty()) {
+                return null;
+            }
+            Signal sig = next.get();
+            inFlightSignalIds.add(sig.getId());
+            return new ClaimedSignal(sig.getId(), renderPrompt(template.getBody(), sig));
+        });
+        if (claimed == null) {
+            return Optional.empty();
         }
-        return signalRepository.claimNextForAnalysis(maxAttempts)
-                .map(signal -> analyzeLockedSignal(signal, template));
+        return Optional.of(executeAndPersist(claimed, template));
     }
 
-    private LlmAnalysisRun analyzeLockedSignal(Signal signal, PromptTemplate template) {
-        String prompt = renderPrompt(template.getBody(), signal);
+    private LlmAnalysisRun executeAndPersist(ClaimedSignal claimed, PromptTemplate template) {
+        try {
+            // Execute synchronous LLM HTTP call outside any database transaction / row lock
+            LlmCallOutcome outcome = invokeLlm(claimed.prompt());
+            return txTemplate.execute(status -> persistOutcome(claimed, template, outcome));
+        } finally {
+            inFlightSignalIds.remove(claimed.signalId());
+        }
+    }
+
+    private LlmCallOutcome invokeLlm(String prompt) {
+        try {
+            LlmClient.ClientResponse response = llmClient.analyze(prompt);
+            return new LlmCallOutcome(response, null, null);
+        } catch (LlmClient.ClientException e) {
+            return new LlmCallOutcome(null, e, errorMessage(e));
+        } catch (Exception e) {
+            return new LlmCallOutcome(null, null, errorMessage(e));
+        }
+    }
+
+    private LlmAnalysisRun persistOutcome(ClaimedSignal claimed, PromptTemplate template, LlmCallOutcome outcome) {
+        Signal signal = signalRepository.findByIdForUpdate(claimed.signalId())
+                .orElseThrow(() -> new IllegalStateException("Signal disappeared during analysis: " + claimed.signalId()));
+
         LlmAnalysisRun run = new LlmAnalysisRun();
         run.setSignalId(signal.getId());
         run.setPromptTemplateId(template.getId());
-        run.setPromptHash(sha256(prompt));
+        run.setPromptHash(sha256(claimed.prompt()));
         run.setModel(llmClient.getModelName());
         run.setModelVersion(llmClient.getModelVersion());
         run.setSchemaVersion(template.getOutputSchemaVersion());
 
-        final LlmClient.ClientResponse response;
-        try {
-            response = llmClient.analyze(prompt);
-        } catch (LlmClient.ClientException e) {
-            setUsage(run, e.inputTokens(), e.outputTokens(), e.costUsd(), e.latencyMs());
-            return persistFailure(signal, run, errorMessage(e));
-        } catch (Exception e) {
-            return persistFailure(signal, run, errorMessage(e));
+        if (outcome.response() == null) {
+            if (outcome.clientException() != null) {
+                LlmClient.ClientException e = outcome.clientException();
+                setUsage(run, e.inputTokens(), e.outputTokens(), e.costUsd(), e.latencyMs());
+            }
+            return persistFailure(signal, run, outcome.errorMessage());
         }
 
+        LlmClient.ClientResponse response = outcome.response();
         setUsage(run, response.inputTokens(), response.outputTokens(),
                 response.costUsd(), response.latencyMs());
         try {
@@ -252,5 +300,13 @@ public class AnalysisService {
 
     private String errorMessage(Exception exception) {
         return Objects.toString(exception.getMessage(), exception.getClass().getName());
+    }
+
+    private record ClaimedSignal(Long signalId, String prompt) {
+    }
+
+    private record LlmCallOutcome(LlmClient.ClientResponse response,
+                                  LlmClient.ClientException clientException,
+                                  String errorMessage) {
     }
 }

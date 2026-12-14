@@ -1,3 +1,0 @@
-app:
-  fixture-import:
-    path: src/test/resources/fixtures/signals.json

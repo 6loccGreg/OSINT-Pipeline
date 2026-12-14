@@ -33,7 +33,7 @@ public class AnalysisService {
     private final SignalRepository signalRepository;
     private final LlmClient llmClient;
     private final LlmOutputValidator llmOutputValidator;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper;
 
     @Value("${analysis.max-attempts:3}")
     private int maxAttempts = 3;
@@ -42,12 +42,14 @@ public class AnalysisService {
                           LlmAnalysisRunRepository llmAnalysisRunRepository,
                           SignalRepository signalRepository,
                           LlmClient llmClient,
-                          LlmOutputValidator llmOutputValidator) {
+                          LlmOutputValidator llmOutputValidator,
+                          ObjectMapper objectMapper) {
         this.promptTemplateRepository = promptTemplateRepository;
         this.llmAnalysisRunRepository = llmAnalysisRunRepository;
         this.signalRepository = signalRepository;
         this.llmClient = llmClient;
         this.llmOutputValidator = llmOutputValidator;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional

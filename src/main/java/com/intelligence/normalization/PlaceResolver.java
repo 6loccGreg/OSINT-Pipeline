@@ -7,11 +7,15 @@ import com.intelligence.repository.PlaceRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 @Service
 public class PlaceResolver {
+    private static final Map<String, String> COUNTRY_NAME_TO_CODE = buildCountryNameMap();
+
     private final PlaceRepository placeRepository;
     private final JdbcTemplate jdbcTemplate;
 
@@ -60,11 +64,38 @@ public class PlaceResolver {
         };
     }
 
-    private static String countryCode(String countryHint) {
-        if (countryHint == null || !countryHint.strip().matches("(?i)[a-z]{2}")) {
+    static String countryCode(String countryHint) {
+        if (countryHint == null || countryHint.isBlank()) {
             return null;
         }
-        return countryHint.strip().toUpperCase(Locale.ROOT);
+        String trimmed = countryHint.strip();
+        String mapped = COUNTRY_NAME_TO_CODE.get(trimmed.toLowerCase(Locale.ROOT));
+        if (mapped != null) {
+            return mapped;
+        }
+        if (trimmed.matches("(?i)[a-z]{2}")) {
+            return trimmed.toUpperCase(Locale.ROOT);
+        }
+        return null;
+    }
+
+    private static Map<String, String> buildCountryNameMap() {
+        Map<String, String> map = new HashMap<>();
+        for (String iso : Locale.getISOCountries()) {
+            String englishName = new Locale("", iso).getDisplayCountry(Locale.ENGLISH);
+            if (!englishName.isBlank()) {
+                map.put(englishName.toLowerCase(Locale.ROOT), iso);
+            }
+        }
+        map.put("russian federation", "RU");
+        map.put("usa", "US");
+        map.put("u.s.", "US");
+        map.put("u.s.a.", "US");
+        map.put("uk", "GB");
+        map.put("u.k.", "GB");
+        map.put("britain", "GB");
+        map.put("great britain", "GB");
+        return Map.copyOf(map);
     }
 
     public record Candidate(Long id, String name, int score) {}

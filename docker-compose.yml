@@ -1,0 +1,77 @@
+services:
+  db:
+    build:
+      context: ./docker/postgres
+    container_name: telegram-intelligence-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-intelligence}
+      POSTGRES_USER: ${DB_USERNAME:-docker}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-vbr5fOABlOVBY7HJif2H}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-docker} -d ${POSTGRES_DB:-intelligence}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: telegram-intelligence-backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-intelligence}
+      DB_USERNAME: ${DB_USERNAME:-docker}
+      DB_PASSWORD: ${DB_PASSWORD:-vbr5fOABlOVBY7HJif2H}
+      APP_LLM_PROVIDER: ${APP_LLM_PROVIDER:-fake}
+      APP_EMBEDDING_PROVIDER: ${APP_EMBEDDING_PROVIDER:-fake}
+      APP_LLM_WORKER_ENABLED: ${APP_LLM_WORKER_ENABLED:-true}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-2}
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: telegram-intelligence-frontend
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+  collector:
+    build:
+      context: ./collector
+      dockerfile: Dockerfile
+    container_name: telegram-intelligence-collector
+    profiles:
+      - collector
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${DB_USERNAME:-docker}:${DB_PASSWORD:-vbr5fOABlOVBY7HJif2H}@db:5432/${POSTGRES_DB:-intelligence}?sslmode=disable
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID:-}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:-}
+      TELEGRAM_PHONE: ${TELEGRAM_PHONE:-}
+      TELEGRAM_SESSION_PATH: /sessions/collector.session.json
+      COLLECTOR_POLL_INTERVAL: ${COLLECTOR_POLL_INTERVAL:-60s}
+      COLLECTOR_BATCH_LIMIT: ${COLLECTOR_BATCH_LIMIT:-100}
+      COLLECTOR_FLOOD_WAIT_MAX: ${COLLECTOR_FLOOD_WAIT_MAX:-60s}
+      RETENTION_DAYS: ${RETENTION_DAYS:-90}
+    volumes:
+      - ./collector/sessions:/sessions
+    stdin_open: true
+    tty: true
+
+volumes:
+  pgdata:

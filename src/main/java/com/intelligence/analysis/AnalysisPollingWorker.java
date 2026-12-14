@@ -2,6 +2,7 @@ package com.intelligence.analysis;
 
 import com.intelligence.domain.LlmAnalysisRun;
 import com.intelligence.domain.PromptTemplate;
+import com.intelligence.pipeline.SignalPipelineOrchestrator;
 import com.intelligence.repository.PromptTemplateRepository;
 import jakarta.annotation.PostConstruct;
 import java.util.Optional;
@@ -18,20 +19,20 @@ public class AnalysisPollingWorker {
     private static final Logger logger = LoggerFactory.getLogger(AnalysisPollingWorker.class);
     private static final long MINIMUM_POLL_INTERVAL_MS = 4_000;
 
-    private final AnalysisService analysisService;
+    private final SignalPipelineOrchestrator pipelineOrchestrator;
     private final PromptTemplateRepository promptTemplateRepository;
     private final long pollIntervalMs;
     private final String promptTemplateName;
     private final int promptTemplateVersion;
 
-    public AnalysisPollingWorker(AnalysisService analysisService,
+    public AnalysisPollingWorker(SignalPipelineOrchestrator pipelineOrchestrator,
                                  PromptTemplateRepository promptTemplateRepository,
                                  @Value("${app.llm.worker.poll-interval-ms:4000}") long pollIntervalMs,
                                  @Value("${app.llm.worker.prompt-template-name:standard-analysis}")
                                  String promptTemplateName,
                                  @Value("${app.llm.worker.prompt-template-version:1}")
                                  int promptTemplateVersion) {
-        this.analysisService = analysisService;
+        this.pipelineOrchestrator = pipelineOrchestrator;
         this.promptTemplateRepository = promptTemplateRepository;
         this.pollIntervalMs = pollIntervalMs;
         this.promptTemplateName = promptTemplateName;
@@ -52,10 +53,13 @@ public class AnalysisPollingWorker {
                 .findByNameAndVersion(promptTemplateName, promptTemplateVersion)
                 .orElseThrow(() -> new IllegalStateException("Prompt template not found: "
                         + promptTemplateName + " v" + promptTemplateVersion));
-        Optional<LlmAnalysisRun> run = analysisService.analyzeNext(template);
-        run.ifPresentOrElse(
-                result -> logger.info("Analysis worker stored run id={} status={} signalId={}",
-                        result.getId(), result.getStatus(), result.getSignalId()),
-                () -> logger.debug("Analysis worker found no eligible signals"));
+        Optional<SignalPipelineOrchestrator.PipelineResult> result = pipelineOrchestrator.processNext(template);
+        result.ifPresentOrElse(
+                pipeline -> {
+                    LlmAnalysisRun run = pipeline.analysisRun();
+                    logger.info("Pipeline worker processed run id={} status={} signalId={} downstream={}",
+                            run.getId(), run.getStatus(), run.getSignalId(), pipeline.downstreamExecuted());
+                },
+                () -> logger.debug("Pipeline worker found no eligible signals"));
     }
 }

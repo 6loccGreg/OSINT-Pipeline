@@ -1,0 +1,8 @@
+target/
+frontend/
+collector/
+.git/
+.agents/
+.clinerules/
+memorybank/
+*.md

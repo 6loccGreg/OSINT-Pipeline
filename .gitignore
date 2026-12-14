@@ -1,0 +1,27 @@
+# Maven build output
+target/
+
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/
+
+# Go collector binaries & Telegram session files
+collector/bin/
+collector/sessions/
+collector/*.session
+collector/*.session.json
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+*.swp
+
+# Local secrets & environment
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log

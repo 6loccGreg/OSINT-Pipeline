@@ -9,8 +9,8 @@
 - **JPA:** `spring.jpa.hibernate.ddl-auto=validate`. Never `update` or `create`.
 - **Tests:** JUnit 5 + Testcontainers using a PostGIS+pgvector image
   (e.g. `pgvector/pgvector` with PostGIS added, or a custom image). Real DB, no H2.
-- **Frontend:** not decided. Out of scope until Slice 5.
-- **LLM client / scraper:** not decided. Define behind an interface; do not pick a vendor SDK until the slice needs it.
+- **Frontend:** React + Vite + TypeScript + MapLibre GL JS in `frontend/` (proxies `/api` to Spring Boot backend in dev).
+- **LLM client / scraper:** Analysis & embeddings use Google AI Studio via Spring `RestClient` (offline fake clients active by default). Telegram collector (Slice 1c) will be a standalone Go ingestion service writing directly to PostgreSQL per `02-schema-contract.md`.
 
 ## Code rules
 

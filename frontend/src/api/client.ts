@@ -1,5 +1,7 @@
 import type {
   ChannelItem,
+  ClaimDetail,
+  ClaimSummary,
   EntityDetail,
   EntitySummary,
   EventDetail,
@@ -113,4 +115,12 @@ export const api = {
     id: number,
     body: { active?: boolean; reliabilityGrade?: string; affiliation?: string; title?: string; notes?: string }
   ) => sendJson<ChannelItem>(`/api/channels/${id}`, 'PATCH', body),
+
+  listClaims: (params: { status?: string; credibilityGrade?: string; q?: string; limit?: number } = {}) =>
+    getJson<PageResponse<ClaimSummary>>(`/api/claims${toQuery(params)}`),
+
+  getClaim: (id: number) => getJson<ClaimDetail>(`/api/claims/${id}`),
+
+  updateClaim: (id: number, body: { credibilityGrade?: string; status?: string }) =>
+    sendJson<ClaimDetail>(`/api/claims/${id}`, 'PATCH', body),
 };

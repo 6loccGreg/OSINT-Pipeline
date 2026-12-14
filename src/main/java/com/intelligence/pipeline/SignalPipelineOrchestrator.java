@@ -5,6 +5,7 @@ import com.intelligence.domain.LlmAnalysisRun;
 import com.intelligence.domain.PromptTemplate;
 import com.intelligence.domain.Signal;
 import com.intelligence.events.EventClusteringService;
+import com.intelligence.normalization.ClaimNormalizationService;
 import com.intelligence.normalization.NormalizationService;
 import com.intelligence.repository.LlmAnalysisRunRepository;
 import com.intelligence.repository.SignalRepository;
@@ -21,17 +22,20 @@ public class SignalPipelineOrchestrator {
 
     private final AnalysisService analysisService;
     private final NormalizationService normalizationService;
+    private final ClaimNormalizationService claimNormalizationService;
     private final EventClusteringService eventClusteringService;
     private final LlmAnalysisRunRepository analysisRunRepository;
     private final SignalRepository signalRepository;
 
     public SignalPipelineOrchestrator(AnalysisService analysisService,
                                       NormalizationService normalizationService,
+                                      ClaimNormalizationService claimNormalizationService,
                                       EventClusteringService eventClusteringService,
                                       LlmAnalysisRunRepository analysisRunRepository,
                                       SignalRepository signalRepository) {
         this.analysisService = analysisService;
         this.normalizationService = normalizationService;
+        this.claimNormalizationService = claimNormalizationService;
         this.eventClusteringService = eventClusteringService;
         this.analysisRunRepository = analysisRunRepository;
         this.signalRepository = signalRepository;
@@ -68,6 +72,7 @@ public class SignalPipelineOrchestrator {
 
     private PipelineResult executeDownstream(LlmAnalysisRun run) {
         NormalizationService.NormalizationResult normalization = normalizationService.normalize(run.getId());
+        claimNormalizationService.normalizeClaims(run.getId());
         EventClusteringService.ClusteringResult clustering =
                 eventClusteringService.clusterSignals(List.of(run.getSignalId()));
         return new PipelineResult(run, normalization, clustering);

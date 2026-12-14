@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api } from './api/client';
 import type {
+  AlertItem,
   ChannelItem,
   ClaimDetail,
   ClaimSummary,
+  DensityFeatureCollection,
   EntityDetail,
   EntitySummary,
   EventDetail,
@@ -12,10 +14,11 @@ import type {
   SignalDetail,
   SignalSummary,
   UnresolvedMentionItem,
+  WatchlistItem,
 } from './api/types';
 import { EventsMap } from './components/EventsMap';
 
-type Tab = 'events' | 'signals' | 'entities' | 'claims' | 'triage' | 'channels';
+type Tab = 'events' | 'signals' | 'entities' | 'claims' | 'alerts' | 'triage' | 'channels';
 type DrawerState =
   | { kind: 'event'; data: EventDetail }
   | { kind: 'signal'; data: SignalDetail }
@@ -35,6 +38,8 @@ export function App() {
 
   const [events, setEvents] = useState<EventSummary[]>([]);
   const [geojson, setGeojson] = useState<GeoJsonFeatureCollection | null>(null);
+  const [density, setDensity] = useState<DensityFeatureCollection | null>(null);
+  const [showHeatmap, setShowHeatmap] = useState(false);
   const [eventTypeFilter, setEventTypeFilter] = useState('');
 
   const [signals, setSignals] = useState<SignalSummary[]>([]);
@@ -48,6 +53,20 @@ export function App() {
   const [claims, setClaims] = useState<ClaimSummary[]>([]);
   const [claimStatus, setClaimStatus] = useState('');
   const [claimQuery, setClaimQuery] = useState('');
+
+  const [watchlists, setWatchlists] = useState<WatchlistItem[]>([]);
+  const [alerts, setAlerts] = useState<AlertItem[]>([]);
+  const [newWlName, setNewWlName] = useState('');
+  const [newWlKeywords, setNewWlKeywords] = useState('');
+  const [newWlMinThreat, setNewWlMinThreat] = useState('');
+
+  const refreshAlertsAndWatchlists = () =>
+    Promise.all([api.listWatchlists(), api.listAlerts({ status: 'OPEN', limit: 100 })])
+      .then(([wls, alPage]) => {
+        setWatchlists(wls);
+        setAlerts(alPage.items);
+      })
+      .catch((err: Error) => setError(err.message));
 
   const [mentions, setMentions] = useState<UnresolvedMentionItem[]>([]);
   const [channels, setChannels] = useState<ChannelItem[]>([]);
@@ -74,10 +93,12 @@ export function App() {
       Promise.all([
         api.listEvents({ eventType: eventTypeFilter || undefined, limit: 100 }),
         api.getEventsGeoJson({ eventType: eventTypeFilter || undefined }),
+        api.getDensityGeoJson(0.5),
       ])
-        .then(([page, fc]) => {
+        .then(([page, fc, dens]) => {
           setEvents(page.items);
           setGeojson(fc);
+          setDensity(dens);
         })
         .catch((err: Error) => setError(err.message));
     } else if (tab === 'signals') {
@@ -104,6 +125,8 @@ export function App() {
         })
         .then((page) => setClaims(page.items))
         .catch((err: Error) => setError(err.message));
+    } else if (tab === 'alerts') {
+      refreshAlertsAndWatchlists();
     } else if (tab === 'triage') {
       refreshMentions();
     } else if (tab === 'channels') {
@@ -159,6 +182,9 @@ export function App() {
           <button className={tab === 'claims' ? 'active' : ''} onClick={() => setTab('claims')}>
             Claims
           </button>
+          <button className={tab === 'alerts' ? 'active' : ''} onClick={() => setTab('alerts')}>
+            Alerts ({alerts.length})
+          </button>
           <button className={tab === 'triage' ? 'active' : ''} onClick={() => setTab('triage')}>
             Triage ({mentions.length})
           </button>
@@ -186,6 +212,13 @@ export function App() {
                   <option value="CYBER_ATTACK">CYBER_ATTACK</option>
                   <option value="OTHER">OTHER</option>
                 </select>
+                <button
+                  className="drawer-close"
+                  style={{ float: 'none' }}
+                  onClick={() => setShowHeatmap((v) => !v)}
+                >
+                  {showHeatmap ? 'Hide Heatmap' : 'Density Heatmap'}
+                </button>
               </div>
               <div className="card-list">
                 {events.map((ev) => (
@@ -214,6 +247,8 @@ export function App() {
             <section className="map-pane">
               <EventsMap
                 geojson={geojson}
+                density={density}
+                showHeatmap={showHeatmap}
                 selectedEventId={drawer?.kind === 'event' ? drawer.data.id : null}
                 onSelectEvent={openEvent}
               />
@@ -330,6 +365,135 @@ export function App() {
                 </article>
               ))}
               {claims.length === 0 && <p className="empty">No extracted claims found.</p>}
+            </div>
+          </section>
+        )}
+
+        {tab === 'alerts' && (
+          <section className="full-pane">
+            <form
+              className="filters"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newWlName.trim()) return;
+                const keywords = newWlKeywords
+                  .split(',')
+                  .map((k) => k.trim())
+                  .filter(Boolean);
+                api
+                  .createWatchlist({
+                    name: newWlName.trim(),
+                    keywords,
+                    minThreatLevel: newWlMinThreat ? Number(newWlMinThreat) : undefined,
+                  })
+                  .then(() => {
+                    setNewWlName('');
+                    setNewWlKeywords('');
+                    setNewWlMinThreat('');
+                    return refreshAlertsAndWatchlists();
+                  })
+                  .catch((err: Error) => setError(err.message));
+              }}
+            >
+              <input
+                type="text"
+                placeholder="Watchlist name"
+                value={newWlName}
+                onChange={(e) => setNewWlName(e.target.value)}
+                required
+              />
+              <input
+                type="text"
+                placeholder="Keywords (comma-separated)"
+                value={newWlKeywords}
+                onChange={(e) => setNewWlKeywords(e.target.value)}
+              />
+              <input
+                type="number"
+                min={0}
+                max={100}
+                placeholder="Min threat (0-100)"
+                value={newWlMinThreat}
+                onChange={(e) => setNewWlMinThreat(e.target.value)}
+              />
+              <button type="submit" className="drawer-close" style={{ float: 'none' }}>
+                Add Watchlist
+              </button>
+            </form>
+
+            <h4>Open Alerts ({alerts.length})</h4>
+            <div className="card-list">
+              {alerts.map((al) => (
+                <article key={al.id} className="card">
+                  <div className="card-meta">
+                    <span className="badge">{al.watchlistName}</span>
+                    <span>{al.matchedRules.join(', ')}</span>
+                    <span>{formatUtc(al.createdAt)}</span>
+                  </div>
+                  <h3>{al.signalHeadline ?? `Signal #${al.signalId}`}</h3>
+                  <div className="filters">
+                    <button
+                      className="drawer-close"
+                      style={{ float: 'none' }}
+                      onClick={() => openSignal(al.signalId)}
+                    >
+                      Inspect Signal
+                    </button>
+                    <button
+                      className="drawer-close"
+                      style={{ float: 'none' }}
+                      onClick={() =>
+                        api
+                          .updateAlert(al.id, 'ACKNOWLEDGED')
+                          .then(refreshAlertsAndWatchlists)
+                          .catch((err: Error) => setError(err.message))
+                      }
+                    >
+                      Acknowledge
+                    </button>
+                    <button
+                      className="drawer-close"
+                      style={{ float: 'none' }}
+                      onClick={() =>
+                        api
+                          .updateAlert(al.id, 'DISMISSED')
+                          .then(refreshAlertsAndWatchlists)
+                          .catch((err: Error) => setError(err.message))
+                      }
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </article>
+              ))}
+              {alerts.length === 0 && <p className="empty">No open alerts.</p>}
+            </div>
+
+            <h4>Watchlists ({watchlists.length})</h4>
+            <div className="card-list">
+              {watchlists.map((wl) => (
+                <article key={wl.id} className="card">
+                  <div className="card-meta">
+                    <span className="badge">{wl.active ? 'ACTIVE' : 'PAUSED'}</span>
+                    {wl.minThreatLevel !== null && <span>Threat ≥ {wl.minThreatLevel}</span>}
+                    {wl.radiusKm !== null && <span>Radius {wl.radiusKm} km</span>}
+                  </div>
+                  <h3>{wl.name}</h3>
+                  {wl.keywords.length > 0 && <p className="muted">Keywords: {wl.keywords.join(', ')}</p>}
+                  <button
+                    className="drawer-close"
+                    style={{ float: 'none' }}
+                    onClick={() =>
+                      api
+                        .updateWatchlist(wl.id, { active: !wl.active })
+                        .then(refreshAlertsAndWatchlists)
+                        .catch((err: Error) => setError(err.message))
+                    }
+                  >
+                    {wl.active ? 'Pause' : 'Activate'}
+                  </button>
+                </article>
+              ))}
             </div>
           </section>
         )}

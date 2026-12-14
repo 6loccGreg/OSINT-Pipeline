@@ -24,6 +24,7 @@ public class SignalPipelineOrchestrator {
     private final NormalizationService normalizationService;
     private final ClaimNormalizationService claimNormalizationService;
     private final EventClusteringService eventClusteringService;
+    private final WatchlistEvaluatorService watchlistEvaluatorService;
     private final LlmAnalysisRunRepository analysisRunRepository;
     private final SignalRepository signalRepository;
 
@@ -31,12 +32,14 @@ public class SignalPipelineOrchestrator {
                                       NormalizationService normalizationService,
                                       ClaimNormalizationService claimNormalizationService,
                                       EventClusteringService eventClusteringService,
+                                      WatchlistEvaluatorService watchlistEvaluatorService,
                                       LlmAnalysisRunRepository analysisRunRepository,
                                       SignalRepository signalRepository) {
         this.analysisService = analysisService;
         this.normalizationService = normalizationService;
         this.claimNormalizationService = claimNormalizationService;
         this.eventClusteringService = eventClusteringService;
+        this.watchlistEvaluatorService = watchlistEvaluatorService;
         this.analysisRunRepository = analysisRunRepository;
         this.signalRepository = signalRepository;
     }
@@ -75,6 +78,7 @@ public class SignalPipelineOrchestrator {
         claimNormalizationService.normalizeClaims(run.getId());
         EventClusteringService.ClusteringResult clustering =
                 eventClusteringService.clusterSignals(List.of(run.getSignalId()));
+        watchlistEvaluatorService.evaluateForSignal(run.getSignalId());
         return new PipelineResult(run, normalization, clustering);
     }
 

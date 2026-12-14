@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import type { GeoJsonFeatureCollection } from '../api/types';
+import type { DensityFeatureCollection, GeoJsonFeatureCollection } from '../api/types';
 
 interface EventsMapProps {
   geojson: GeoJsonFeatureCollection | null;
+  density: DensityFeatureCollection | null;
+  showHeatmap: boolean;
   selectedEventId: number | null;
   onSelectEvent: (eventId: number) => void;
 }
@@ -28,7 +30,7 @@ const OSM_RASTER_STYLE: maplibregl.StyleSpecification = {
   ],
 };
 
-export function EventsMap({ geojson, selectedEventId, onSelectEvent }: EventsMapProps) {
+export function EventsMap({ geojson, density, showHeatmap, selectedEventId, onSelectEvent }: EventsMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const onSelectRef = useRef(onSelectEvent);
@@ -46,6 +48,23 @@ export function EventsMap({ geojson, selectedEventId, onSelectEvent }: EventsMap
     map.addControl(new maplibregl.NavigationControl(), 'top-right');
 
     map.on('load', () => {
+      map.addSource('density', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+
+      map.addLayer({
+        id: 'events-heatmap',
+        type: 'heatmap',
+        source: 'density',
+        layout: { visibility: 'none' },
+        paint: {
+          'heatmap-weight': ['interpolate', ['linear'], ['get', 'signalCount'], 1, 0.3, 10, 1],
+          'heatmap-radius': 35,
+          'heatmap-opacity': 0.75,
+        },
+      });
+
       map.addSource('events', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
@@ -131,6 +150,27 @@ export function EventsMap({ geojson, selectedEventId, onSelectEvent }: EventsMap
       map.once('load', applyData);
     }
   }, [geojson, selectedEventId]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const applyDensity = () => {
+      const src = map.getSource('density') as maplibregl.GeoJSONSource | undefined;
+      if (src && density) {
+        src.setData(density);
+      }
+      if (map.getLayer('events-heatmap')) {
+        map.setLayoutProperty('events-heatmap', 'visibility', showHeatmap ? 'visible' : 'none');
+      }
+    };
+
+    if (map.isStyleLoaded()) {
+      applyDensity();
+    } else {
+      map.once('load', applyDensity);
+    }
+  }, [density, showHeatmap]);
 
   return <div ref={containerRef} className="map-canvas" />;
 }

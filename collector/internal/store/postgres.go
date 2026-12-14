@@ -281,6 +281,7 @@ func (s *PostgresStore) EraseExpiredSignals(ctx context.Context, cutoff time.Tim
 
 	expiredCTE := `SELECT id FROM signal WHERE message_date < $1`
 	cleanupStatements := []string{
+		`DELETE FROM alert WHERE signal_id IN (` + expiredCTE + `)`,
 		`DELETE FROM claim_evidence WHERE signal_id IN (` + expiredCTE + `)`,
 		`DELETE FROM event_signal WHERE signal_id IN (` + expiredCTE + `)`,
 		`DELETE FROM signal_embedding WHERE signal_id IN (` + expiredCTE + `)`,

@@ -1,7 +1,9 @@
 import type {
+  AlertItem,
   ChannelItem,
   ClaimDetail,
   ClaimSummary,
+  DensityFeatureCollection,
   EntityDetail,
   EntitySummary,
   EventDetail,
@@ -11,6 +13,7 @@ import type {
   SignalDetail,
   SignalSummary,
   UnresolvedMentionItem,
+  WatchlistItem,
 } from './types';
 
 function toQuery(params: Record<string, string | number | undefined | null>): string {
@@ -123,4 +126,29 @@ export const api = {
 
   updateClaim: (id: number, body: { credibilityGrade?: string; status?: string }) =>
     sendJson<ClaimDetail>(`/api/claims/${id}`, 'PATCH', body),
+
+  listWatchlists: () => getJson<WatchlistItem[]>('/api/watchlists'),
+
+  createWatchlist: (body: {
+    name: string;
+    description?: string;
+    keywords?: string[];
+    categories?: string[];
+    minThreatLevel?: number;
+    centerLon?: number;
+    centerLat?: number;
+    radiusKm?: number;
+  }) => sendJson<WatchlistItem>('/api/watchlists', 'POST', body),
+
+  updateWatchlist: (id: number, body: { active?: boolean }) =>
+    sendJson<WatchlistItem>(`/api/watchlists/${id}`, 'PATCH', body),
+
+  listAlerts: (params: { status?: string; watchlistId?: number; limit?: number } = {}) =>
+    getJson<PageResponse<AlertItem>>(`/api/alerts${toQuery(params)}`),
+
+  updateAlert: (id: number, status: 'OPEN' | 'ACKNOWLEDGED' | 'DISMISSED') =>
+    sendJson<AlertItem>(`/api/alerts/${id}`, 'PATCH', { status }),
+
+  getDensityGeoJson: (cellDegrees = 0.5) =>
+    getJson<DensityFeatureCollection>(`/api/map/density.geojson${toQuery({ cellDegrees })}`),
 };

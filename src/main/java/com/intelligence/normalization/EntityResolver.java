@@ -44,6 +44,31 @@ public class EntityResolver {
             return Resolution.noMatch();
         }
 
+        // Fast path: indexed case-insensitive exact lookup via idx_alias_lower before full fuzzy scan
+        List<EntityAlias> exactAliasRows = aliasRepository.findByLowerAlias(normalizedSurface);
+        if (!exactAliasRows.isEmpty()) {
+            List<Long> exactIds = exactAliasRows.stream()
+                    .map(EntityAlias::getEntityId)
+                    .distinct()
+                    .sorted()
+                    .toList();
+            Map<Long, EntityRecord> exactEntities = new HashMap<>();
+            for (EntityRecord entity : entityRepository.findAllById(exactIds)) {
+                exactEntities.put(entity.getId(), entity);
+            }
+            List<ScoredEntity> exactMatches = exactIds.stream()
+                    .map(exactEntities::get)
+                    .filter(entity -> entity != null)
+                    .map(entity -> new ScoredEntity(entity, 100))
+                    .toList();
+            if (exactMatches.size() == 1) {
+                return Resolution.resolved(exactMatches.get(0).entity(), 100, "ALIAS_EXACT");
+            }
+            if (exactMatches.size() > 1) {
+                return Resolution.unresolved(toCandidates(exactMatches));
+            }
+        }
+
         List<EntityAlias> aliases = aliasRepository.findAll();
         Collection<Long> ids = aliases.stream().map(EntityAlias::getEntityId).distinct().toList();
         Map<Long, EntityRecord> entities = new HashMap<>();

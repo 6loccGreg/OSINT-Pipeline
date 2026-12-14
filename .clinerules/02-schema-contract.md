@@ -319,8 +319,182 @@ as `unresolved_mention` with candidates, discard < 50 (log only).
 
 ---
 
+# SLICE 4: Events and embeddings
+
+```sql
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE signal_embedding (
+  signal_id    bigint NOT NULL REFERENCES signal(id),
+  model_name   text NOT NULL,                       -- gemini-embedding-2; fake client only in offline tests
+  dimensions   int NOT NULL CHECK (dimensions = 768),
+  embedding    vector(768) NOT NULL,
+  content_hash char(64) NOT NULL,                   -- hash of the exact normalized text sent to the embedding client
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (signal_id, model_name)
+);
+CREATE INDEX idx_signal_embedding_cosine
+  ON signal_embedding USING hnsw (embedding vector_cosine_ops);
+
+CREATE TABLE event (
+  id               bigserial PRIMARY KEY,
+  title            text NOT NULL,
+  summary          text,
+  event_type       text NOT NULL,
+  primary_place_id bigint REFERENCES place(id),
+  start_at         timestamptz NOT NULL,
+  end_at           timestamptz,
+  signal_count     int NOT NULL DEFAULT 0 CHECK (signal_count >= 0),
+  status           text NOT NULL DEFAULT 'ACTIVE'
+    CHECK (status IN ('ACTIVE','RESOLVED','MERGED')),
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_event_primary_place ON event (primary_place_id);
+CREATE INDEX idx_event_start_at ON event (start_at DESC);
+CREATE INDEX idx_event_status ON event (status);
+
+CREATE TABLE event_signal (
+  event_id         bigint NOT NULL REFERENCES event(id),
+  signal_id        bigint NOT NULL REFERENCES signal(id),
+  similarity_score numeric(6,5) NOT NULL CHECK (similarity_score BETWEEN -1 AND 1),
+  added_at         timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (event_id, signal_id)
+);
+CREATE INDEX idx_event_signal_signal ON event_signal (signal_id);
+
+CREATE TABLE event_entity (
+  event_id      bigint NOT NULL REFERENCES event(id),
+  entity_id     bigint NOT NULL REFERENCES entity(id),
+  mention_count int NOT NULL CHECK (mention_count > 0),
+  PRIMARY KEY (event_id, entity_id)
+);
+CREATE INDEX idx_event_entity_entity ON event_entity (entity_id);
+```
+
+Embedding and clustering behavior:
+
+- Production embeddings use Google AI Studio `gemini-embedding-2`; the persisted vector size
+  is always 768. `FakeEmbeddingClient` is a deterministic offline substitute for tests and
+  never calls the network. The embedding row is keyed by `(signal_id, model_name)` and is
+  refreshed when the normalized source-text hash changes. Empty normalized text and deleted
+  signals are not embedded or clustered.
+- Similarity is cosine similarity (`1 - (embedding_a <=> embedding_b)`). A signal is eligible
+  for an event only when its best similarity to a member signal is at least `0.82` and adding
+  it keeps the event's full member-message-date span within 48 hours. `event.start_at` /
+  `event.end_at` track the earliest/latest member `signal.message_date`.
+- When multiple candidate events meet both hard conditions, rank them by best cosine
+  similarity, adding `0.05` for at least one shared current-run normalized entity and `0.05`
+  when the signal's resolved place is within 25 km of the event's `primary_place_id`; choose
+  the highest boosted score, breaking ties by lowest event id. Persist the unboosted best
+  cosine in `event_signal.similarity_score`. Place distance uses PostGIS geography distance;
+  entity overlap uses current-run `signal_entity` data.
+- Process eligible signals in deterministic `(message_date, id)` order. Re-running clustering
+  on an unchanged input snapshot must preserve the same event memberships, avoid duplicate
+  events/memberships, and recompute `signal_count` and `event_entity.mention_count` to the
+  same values. `event_entity.mention_count` counts current-run normalized mention rows for
+  that entity among the event's signals.
+- V5 must ensure the `vector` extension exists before creating `vector(768)`. This is
+  included because the inspected V1 migration creates PostGIS but does not create `vector`,
+  although `03-stack-conventions.md` says V1 creates both.
+
+---
+
+# SLICE 5: Read API and frontend
+
+No new tables or Flyway migrations required; reads existing Slice 1–4 tables and the
+`signal_current_analysis` view.
+
+## HTTP Read API contract (read-only, JSON / GeoJSON)
+
+All endpoints are read-only (`GET`), return UTC ISO-8601 timestamps, never expose `raw_payload`,
+and exclude soft-deleted signals (`deleted_at IS NULL`) unless stated otherwise. Pagination uses
+`limit` (default `50`, max `200`) and `offset` (default `0`).
+
+1. **`GET /api/events`**
+   - Filters (all optional): `status` (`ACTIVE|RESOLVED|MERGED`), `eventType`, `from` / `to`
+     (ISO-8601 `Instant`, intersecting `[start_at, COALESCE(end_at, start_at)]`), `entityId`
+     (matches events containing that entity or any entity merged into it), `bbox`
+     (`minLon,minLat,maxLon,maxLat` against `primary_place_id` PostGIS geometry).
+   - Ordered by `start_at DESC, id DESC`.
+   - Returns `{ items: EventSummary[], total: long, limit: int, offset: int }`, where each item
+     includes `id`, `title`, `summary`, `eventType`, `status`, `startAt`, `endAt`, `signalCount`,
+     and optional `primaryPlace` (`{ id, name, countryCode, placeType, lon, lat }`).
+
+2. **`GET /api/events/{id}`**
+   - Returns `404` if not found.
+   - Returns `EventDetail`: all `EventSummary` fields plus `signals[]` (ordered by
+     `message_date ASC, id ASC`, with `similarityScore`, `headline`, `category`, scores, channel
+     info) and `entities[]` (ordered by `mention_count DESC, canonical_name ASC`).
+
+3. **`GET /api/map/events.geojson`**
+   - Accepts the same filters as `GET /api/events` (minus pagination, capped at 500 features).
+   - Only includes events whose `primary_place_id` has a non-null `place.geom`.
+   - Returns RFC 7946 GeoJSON `FeatureCollection` using `ST_AsGeoJSON(ST_Centroid(p.geom::geometry))`
+     so every feature has a valid Point geometry derived strictly from gazetteer `place.geom`
+     (never LLM-invented coordinates), with `properties` containing event summary metadata.
+
+4. **`GET /api/signals`**
+   - Backed by `signal_current_analysis` joined with `source_channel` (`deleted_at IS NULL`).
+   - Filters (optional): `category`, `channelId`, `minThreat` (0–100), `from` / `to`
+     (`message_date`), `q` (case-insensitive substring match on `headline`, `summary`, `raw_text`).
+   - Ordered by `message_date DESC, id DESC`.
+   - Returns `{ items: SignalSummary[], total: long, limit: int, offset: int }`.
+
+5. **`GET /api/signals/{id}`**
+   - Returns `404` if not found or soft-deleted.
+   - Returns `SignalDetail`: signal + current analysis fields, channel metadata, current-run
+     resolved `entities[]`, current-run resolved `locations[]` (with gazetteer lon/lat), and
+     linked `eventIds[]`.
+
+6. **`GET /api/entities`**
+   - Lists canonical (non-merged, `merged_into_id IS NULL`) entities with optional `type` and `q`
+     (matches `canonical_name` or any `entity_alias.alias` across the merge tree) filters.
+   - Ordered by `mentionCount DESC, canonical_name ASC`.
+   - Returns `{ items: EntitySummary[], total: long, limit: int, offset: int }`.
+
+7. **`GET /api/entities/{id}`**
+   - Returns `404` if not found.
+   - Follows `merged_into_id` transitively (recursive CTE) to resolve the canonical entity and
+     aggregates all `aliases[]`, `mergedEntityIds[]`, current-run `signals[]` (newest first, up
+     to 50), and `events[]` (newest first, up to 50) across the entire merge chain.
+
+---
+
+# SLICE 5b: Analyst Triage, Channel Management & Interactive Collector Auth
+
+No new tables or Flyway migrations required; operates on existing `unresolved_mention`, `entity`,
+`entity_alias`, `signal_entity`, `signal_location`, and `source_channel` tables.
+
+## HTTP Write/Read Contract
+
+1. **`GET /api/unresolved-mentions`** — lists mentions filtered by `status` (default `PENDING`)
+   and optional `mentionKind` (`ENTITY|LOCATION`), ordered by `created_at DESC, id DESC`.
+2. **`POST /api/unresolved-mentions/{id}/resolve`** — resolves a `PENDING` mention:
+   - For `ENTITY`: links to `entityId` (must exist and not be merged; if merged, resolves to its
+     canonical root), optionally inserts `surface_form` into `entity_alias` (`addAlias: true` by
+     default), inserts `signal_entity` with `resolution_confidence = 100` and
+     `resolution_method = 'ANALYST'` (`ON CONFLICT DO NOTHING`), and marks `unresolved_mention`
+     `status = 'RESOLVED'`, `resolved_entity_id = <canonicalId>`.
+   - For `LOCATION`: links to `placeId` (must exist), inserts `signal_location` with
+     `geolocation_method = 'ANALYST_VERIFIED'`, `confidence = 100` (`ON CONFLICT DO NOTHING`),
+     and marks `unresolved_mention` `status = 'RESOLVED'`, `resolved_place_id = <placeId>`.
+3. **`POST /api/unresolved-mentions/{id}/reject`** — marks a `PENDING` mention `REJECTED`.
+4. **`POST /api/entities/{id}/merge`** — body `{ targetEntityId }`: merges entity `id` into
+   `targetEntityId` (setting `merged_into_id = targetCanonicalId`), rejecting self-merges and
+   cycles with `400 Bad Request`. Never deletes entities.
+5. **`GET /api/channels`**, **`POST /api/channels`**, **`PATCH /api/channels/{id}`** — lists
+   channels, creates a new `source_channel` (`telegramChannelId`, `username`, `title`, `language`,
+   `countryCode`, `affiliation`, `reliabilityGrade`, `notes`), and updates mutable metadata
+   (`active`, `reliabilityGrade`, `affiliation`, `title`, `notes`).
+6. **Go Collector Interactive Auth (`collector/cmd/collector/main.go`)** — uses `gotd/td`
+   `client.Auth().IfNecessary(...)` with terminal code/2FA prompts when `TELEGRAM_PHONE` is set
+   and no authenticated session exists yet.
+
+---
+
 # NOT YET IN CONTRACT (do not build)
 
-`event`, `event_signal`, `conflict`, `claim`, `claim_evidence`, `narrative`, `entity_relation`,
-`channel_relation`, `signal_embedding`, rollup tables, `case*`, `watchlist`, `alert*`,
-`app_user`, `audit_log`, `external_reference`. Add to this file (with DDL) before implementing.
+`conflict`, `claim`, `claim_evidence`, `narrative`, `entity_relation`, `channel_relation`,
+rollup tables, `case*`, `watchlist`, `alert*`, `app_user`, `audit_log`, `external_reference`.
+Add to this file (with DDL) before implementing.

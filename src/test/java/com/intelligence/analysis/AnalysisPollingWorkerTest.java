@@ -1,6 +1,7 @@
 package com.intelligence.analysis;
 
 import com.intelligence.domain.PromptTemplate;
+import com.intelligence.pipeline.SignalPipelineOrchestrator;
 import com.intelligence.repository.PromptTemplateRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -12,24 +13,25 @@ import static org.mockito.Mockito.when;
 
 class AnalysisPollingWorkerTest {
     @Test
-    void pollsAnalysisServiceWithConfiguredTemplate() {
-        AnalysisService analysisService = mock(AnalysisService.class);
+    void pollsPipelineOrchestratorWithConfiguredTemplate() {
+        SignalPipelineOrchestrator orchestrator = mock(SignalPipelineOrchestrator.class);
         PromptTemplateRepository templateRepository = mock(PromptTemplateRepository.class);
         PromptTemplate template = new PromptTemplate();
         when(templateRepository.findByNameAndVersion("standard-analysis", 1))
                 .thenReturn(Optional.of(template));
+        when(orchestrator.processNext(template)).thenReturn(Optional.empty());
         AnalysisPollingWorker worker = new AnalysisPollingWorker(
-                analysisService, templateRepository, 4_000, "standard-analysis", 1);
+                orchestrator, templateRepository, 4_000, "standard-analysis", 1);
 
         worker.poll();
 
-        verify(analysisService).analyzeNext(template);
+        verify(orchestrator).processNext(template);
     }
 
     @Test
     void rejectsPollingIntervalsThatCouldExceedFifteenRequestsPerMinute() {
         AnalysisPollingWorker worker = new AnalysisPollingWorker(
-                mock(AnalysisService.class), mock(PromptTemplateRepository.class),
+                mock(SignalPipelineOrchestrator.class), mock(PromptTemplateRepository.class),
                 3_999, "standard-analysis", 1);
 
         assertThatThrownBy(worker::validatePacing)
